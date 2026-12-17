@@ -1,5 +1,5 @@
 /**
- * Snipchat (C) 2026
+ * Sonify (C) 2026
  * Based on Metrolist (GPL-3.0). Licensed under GPL-3.0.
  *
  * One round profile picture used everywhere (stories row, chat list, chat header, story viewer),

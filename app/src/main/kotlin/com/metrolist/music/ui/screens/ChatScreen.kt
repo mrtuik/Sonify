@@ -1,5 +1,5 @@
 /**
- * Snipchat (C) 2026
+ * Sonify (C) 2026
  * Based on Metrolist (GPL-3.0). Licensed under GPL-3.0.
  *
  * Chat tab: conversation list + thread. Friends are the same demo pairs as the home stories.

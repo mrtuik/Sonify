@@ -176,35 +176,23 @@ fun AppNavigationBar(
     val haptics = LocalHapticFeedback.current
     val viewConfiguration = LocalViewConfiguration.current
 
-    // Snipchat floating glass tab bar (icons only, round highlight on the active tab).
-    val pillShape = RoundedCornerShape(50)
-    val pillColor = Color(0xFF17171D)
-    val pillBorder = Color.White.copy(alpha = 0.14f)
-    val selectedTint = Color.White
-    val unselectedTint = Color.White.copy(alpha = 0.55f)
+    // Sonify normal (flat, full-width) tab bar: icons only, round highlight on the active tab.
+    val containerColor = if (pureBlack) Color.Black else MaterialTheme.colorScheme.surfaceContainer
+    val dividerColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f)
+    val selectedTint = MaterialTheme.colorScheme.onSurface
+    val unselectedTint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f)
     val profileGreen = Color(0xFF1ED760) // last (profile) tab is green
 
-    val scrimColor = if (pureBlack) Color.Black else MaterialTheme.colorScheme.background
     Box(
-        modifier =
-            modifier.background(
-                Brush.verticalGradient(
-                    0f to Color.Transparent,
-                    0.35f to scrimColor.copy(alpha = 0.92f),
-                    1f to scrimColor,
-                ),
-            ),
+        modifier = modifier.background(containerColor),
         contentAlignment = Alignment.TopCenter,
     ) {
+        Box(Modifier.fillMaxWidth().height(1.dp).background(dividerColor))
         Row(
             modifier =
                 Modifier
-                    .padding(top = if (slimNav) 4.dp else 8.dp, start = 16.dp, end = 16.dp)
                     .fillMaxWidth()
-                    .height(if (slimNav) 54.dp else 60.dp)
-                    .clip(pillShape)
-                    .background(pillColor)
-                    .border(1.dp, pillBorder, pillShape)
+                    .height(if (slimNav) 64.dp else 80.dp)
                     .padding(horizontal = 8.dp),
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically,
@@ -258,7 +246,7 @@ fun AppNavigationBar(
                             .size(46.dp)
                             .clip(RoundedCornerShape(50))
                             .background(
-                                if (isSelected && screen != Screens.Profile) Color.White.copy(alpha = 0.16f) else Color.Transparent,
+                                if (isSelected && screen != Screens.Profile) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f) else Color.Transparent,
                             )
                             .clickable(
                                 interactionSource = interactionSource,
