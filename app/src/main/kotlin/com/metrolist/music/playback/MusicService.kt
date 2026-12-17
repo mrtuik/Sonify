@@ -2001,6 +2001,14 @@ class MusicService :
         val radioQueue = queue as? YouTubeQueue
         val isRadio = radioQueue?.isRadio == true
         val feedQueue = queue as? PersonalFeedQueue
+        // Songs left including the current one, counted in play order (shuffle order when shuffle is on).
+        val left =
+            if (player.shuffleModeEnabled) {
+                val order = currentShuffleTraversal().toList()
+                order.size - order.indexOf(player.currentMediaItemIndex).coerceAtLeast(0)
+            } else {
+                player.mediaItemCount - player.currentMediaItemIndex
+            }
         val needsMore =
             if (feedQueue != null) {
                 // The Scroll feed stays short on purpose: every reaction re-picks what is upcoming (refreshFeedTail).
@@ -2013,13 +2021,13 @@ class MusicService :
                     minAhead = if (player.shuffleModeEnabled) RadioFilter.MIN_AHEAD else FEED_MIN_AHEAD,
                 )
             } else {
-                player.mediaItemCount - player.currentMediaItemIndex <= 5
+                left <= 5
             }
         if (!needsMore) return
         if (radioRefillJob?.isActive == true) return
         if (!isRadio && !queue.hasNextPage()) {
             // A playlist / album / list ran out: keep the music going with smart picks instead of silence.
-            if (feedQueue == null && player.mediaItemCount - player.currentMediaItemIndex <= 2) appendSmartTail()
+            if (feedQueue == null && left <= 2) appendSmartTail()
             return
         }
 
@@ -2190,11 +2198,11 @@ class MusicService :
     /**
      * Smart autoplay for queues that have no continuation (playlist, album, local list): when the last songs
      * are reached, the next songs come from the same taste engine as the Scroll tab. The queue the user picked
-     * stays as it is; only new songs are added after it. Not used with repeat or shuffle.
+     * stays as it is; only new songs are added after it. Not used with repeat.
      */
     private fun appendSmartTail() {
         if (smartTailJob?.isActive == true || radioRefillJob?.isActive == true) return
-        if (player.repeatMode != Player.REPEAT_MODE_OFF || player.shuffleModeEnabled) return
+        if (player.repeatMode != Player.REPEAT_MODE_OFF) return
         val current = player.currentMediaItem ?: return
         val feed = PersonalFeedQueue(this, FeedBuilder(TasteEngine.get(database)), current.mediaId)
         feed.queuedIds = (0 until player.mediaItemCount).mapTo(HashSet()) { player.getMediaItemAt(it).mediaId }
@@ -2209,7 +2217,15 @@ class MusicService :
                             .filterExplicit(cachedHideExplicit)
                             .filterVideoSongs(cachedHideVideoSongs)
                     }
-                if (items.isNotEmpty() && player.playbackState != STATE_IDLE) player.addMediaItems(items)
+                if (items.isEmpty() || player.playbackState == STATE_IDLE) return@launch
+                val oldCount = player.mediaItemCount
+                val oldOrder = if (player.shuffleModeEnabled) currentShuffleTraversal().toList() else null
+                player.addMediaItems(items)
+                // With shuffle on, keep the new picks at the END so they don't cut into the user's list.
+                if (oldOrder != null) {
+                    val order = oldOrder + (oldCount until player.mediaItemCount)
+                    player.setShuffleOrder(DefaultShuffleOrder(order.toIntArray(), System.currentTimeMillis()))
+                }
             }
     }
 

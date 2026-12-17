@@ -145,7 +145,15 @@ class FeedBuilder(private val engine: TasteEngine) {
             // Newest winner always leads; the second one rotates among the last few so the feed doesn't circle
             // around the same two songs (and their identical radios) forever.
             val recentWinners = runCatching { engine.winnerSongIds(6) }.getOrDefault(emptyList())
-            val winners = if (recentWinners.size <= 2) recentWinners else listOf(recentWinners.first(), recentWinners.drop(1).random())
+            // The song playing now leads the vibe; one recent winner rides along for personal taste.
+            val past = recentWinners.filter { it != fallbackSeedId }
+            val winners = if (fallbackSeedId != null) {
+                listOf(fallbackSeedId) + listOfNotNull(past.randomOrNull())
+            } else if (past.size <= 2) {
+                past
+            } else {
+                listOf(past.first(), past.drop(1).random())
+            }
             val streak = runCatching { engine.skipStreak() }.getOrDefault(0)
             if (winners.isNotEmpty() && streak < SKIP_STREAK_PROBE) {
                 val narrow = runCatching { narrowBatch(size, strict, winners) }.getOrDefault(emptyList())
