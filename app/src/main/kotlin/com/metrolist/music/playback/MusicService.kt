@@ -2101,7 +2101,14 @@ class MusicService :
     private var feedSwitchJob: kotlinx.coroutines.Job? = null
 
     fun ensurePersonalFeed() {
-        if (!playerInitialized.value) return
+        if (!playerInitialized.value) {
+            // First launch: the Scroll tab can open before the player is ready. Don't give up, wait and retry.
+            scope.launch(SilentHandler) {
+                playerInitialized.first { it }
+                ensurePersonalFeed()
+            }
+            return
+        }
         if (player.mediaItemCount == 0) {
             startPersonalFeed()
             return
@@ -2278,6 +2285,38 @@ class MusicService :
                 val stillEnd = player.mediaItemCount
                 if (stillEnd > start) player.removeMediaItems(start, stillEnd)
                 player.addMediaItems(minOf(start, player.mediaItemCount), items)
+            }
+    }
+
+    private var feedRetryJob: Job? = null
+
+    /**
+     * Called by the Scroll tab while it is still empty (first launch, slow / not yet validated network, a first
+     * attempt that came back empty). Builds a feed and starts it, only one attempt at a time, and only if the
+     * player is still empty. Safe to call again and again.
+     */
+    fun retryPersonalFeedIfEmpty() {
+        if (!playerInitialized.value || player.mediaItemCount > 0) return
+        if (feedRetryJob?.isActive == true) return
+        feedRetryJob =
+            scope.launch(SilentHandler) {
+                val queue = PersonalFeedQueue(this@MusicService, FeedBuilder(TasteEngine.get(database)), null)
+                val items =
+                    withContext(Dispatchers.IO) {
+                        queue
+                            .getInitialStatus()
+                            .filterExplicit(cachedHideExplicit)
+                            .filterVideoSongs(cachedHideVideoSongs)
+                            .items
+                    }
+                if (items.isEmpty() || player.mediaItemCount > 0) return@launch
+                currentQueue = queue
+                markFeedQueue(true)
+                queueTitle = null
+                player.setMediaItems(items, 0, C.TIME_UNSET)
+                player.prepare()
+                player.playWhenReady = true
+                updateNotification()
             }
     }
 

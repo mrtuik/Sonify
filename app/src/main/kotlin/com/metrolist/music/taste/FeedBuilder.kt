@@ -363,7 +363,10 @@ class FeedBuilder(private val engine: TasteEngine) {
         // from yet, so start from what is popular in the user's region (the charts) and learn from there.
         // The first likes / skips / full plays then steer the very next batches (see refreshFeedTail).
         val radioSeeds = if (seeds.isNotEmpty()) seeds else {
-            trending().map { it.id }.filter { it !in blocked }.shuffled().take(3)
+            val chart = trending().map { it.id }.filter { it !in blocked }.shuffled().take(3)
+            // The charts page often comes back empty on a fresh install (no visitor data yet, region without
+            // charts...). Then seed from a plain "popular songs" search so the very first launch still plays.
+            if (chart.isNotEmpty()) chart else coldStartSeeds(blocked)
         }
         if (radioSeeds.isEmpty()) return@coroutineScope emptyList()
         val radios = radioSeeds.map { seed ->
@@ -402,6 +405,26 @@ class FeedBuilder(private val engine: TasteEngine) {
             if (mq.isNotEmpty() && (out.isEmpty() || rq.isEmpty() || Math.random() < 0.6)) out += mq.removeAt(0) else out += rq.removeAt(0)
         }
         out
+    }
+
+    /** Seeds for a brand-new user when the charts are unavailable: top results of a few "popular songs" searches. */
+    private suspend fun coldStartSeeds(blocked: Set<String>): List<String> = coroutineScope {
+        val local = when (java.util.Locale.getDefault().language) {
+            "bn" -> "bangla top hit songs"
+            "hi" -> "bollywood top hit songs"
+            else -> null
+        }
+        val queries = listOfNotNull(local, "top hit songs", "most popular songs")
+        queries.map { q ->
+            async {
+                withTimeoutOrNull(5000) {
+                    runCatching {
+                        YouTube.search(q, YouTube.SearchFilter.FILTER_SONG)
+                            .getOrNull()?.items.orEmpty().filterIsInstance<SongItem>().take(6).map { it.id }
+                    }.getOrDefault(emptyList())
+                } ?: emptyList()
+            }
+        }.awaitAll().flatten().filter { it !in blocked }.distinct().shuffled().take(3)
     }
 
     private suspend fun offlineBatch(size: Int, blocked: Set<String>): List<Candidate> {
@@ -557,7 +580,8 @@ class FeedBuilder(private val engine: TasteEngine) {
     private fun isOnline(context: Context): Boolean {
         val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
         val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return false
-        return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
-            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+        // Not requiring VALIDATED: right after launch / on some ROMs, VPNs and private-DNS setups Android marks a
+        // working network as "not validated" for a while, which made the feed skip the online path completely.
+        return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
     }
 }

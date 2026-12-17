@@ -216,18 +216,36 @@ fun ScrollScreen(navController: NavController) {
     var menuOpen by remember { mutableStateOf(false) }
 
     if (windows.isEmpty()) {
-        // If the feed is still empty after a while there is most likely no connection (and nothing downloaded).
+        // Empty feed: keep trying by itself (first launch, network not ready yet, first attempt came back empty).
         var tookLong by remember { mutableStateOf(false) }
-        LaunchedEffect(Unit) {
-            delay(8000)
+        var attempt by remember { mutableStateOf(0) }
+        LaunchedEffect(attempt) {
+            tookLong = false
+            val t0 = System.currentTimeMillis()
+            var tries = 0
+            while (!ScrollEntry.keepQueue && tries < 12 && playerConnection.queueWindows.value.isEmpty()) {
+                delay(if (tries == 0) 1500L else 3000L)
+                if (playerConnection.queueWindows.value.isEmpty()) {
+                    playerConnection.service.retryPersonalFeedIfEmpty()
+                }
+                tries++
+                if (System.currentTimeMillis() - t0 > 10_000L) tookLong = true
+            }
             tookLong = true
         }
         Box(Modifier.fillMaxSize().background(Color.Black), contentAlignment = Alignment.Center) {
-            Text(
-                text = if (tookLong) "Nothing to play yet. Check your internet connection." else "Building your feed…",
-                color = Color.White.copy(alpha = 0.7f),
-                style = MaterialTheme.typography.bodyLarge,
-            )
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    text = if (tookLong) "Nothing to play yet. Check your internet connection." else "Building your feed…",
+                    color = Color.White.copy(alpha = 0.7f),
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+                if (tookLong) {
+                    TextButton(onClick = { attempt++ }) {
+                        Text("Retry", color = Color.White)
+                    }
+                }
+            }
         }
         return
     }
