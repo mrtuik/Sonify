@@ -542,12 +542,12 @@ fun ScrollScreen(navController: NavController) {
 
                 Spacer(Modifier.height(6.dp))
 
-                // Waveform seek bar + times + shuffle / previous / play / next / repeat (the old player's controls).
-                Column(Modifier.fillMaxWidth().height(132.dp).padding(start = 24.dp, end = 72.dp)) {
+                // Simple seek bar + times + shuffle / play / repeat. Previous / next are gone: swiping the feed does that.
+                Column(Modifier.fillMaxWidth().height(148.dp).padding(start = 24.dp, end = 72.dp)) {
                     if (isCurrent) {
-                        LoveWaveformSeekBar(
-                            value = if (dragging) dragMs else positionMs.toFloat(),
-                            valueRange = 0f..durationMs.toFloat(),
+                        Slider(
+                            value = (if (dragging) dragMs else positionMs.toFloat()).coerceIn(0f, maxOf(durationMs, 1L).toFloat()),
+                            valueRange = 0f..maxOf(durationMs, 1L).toFloat(),
                             onValueChange = {
                                 if (!isGuest) {
                                     dragging = true
@@ -562,7 +562,14 @@ fun ScrollScreen(navController: NavController) {
                                 dragging = false
                             },
                             enabled = !isGuest && durationMs > 0L,
-                            seed = durationMs.hashCode(),
+                            colors = SliderDefaults.colors(
+                                thumbColor = Color.White,
+                                activeTrackColor = Color.White,
+                                inactiveTrackColor = Color.White.copy(alpha = 0.25f),
+                                disabledThumbColor = Color.White.copy(alpha = 0.4f),
+                                disabledActiveTrackColor = Color.White.copy(alpha = 0.4f),
+                                disabledInactiveTrackColor = Color.White.copy(alpha = 0.2f),
+                            ),
                             modifier = Modifier.fillMaxWidth(),
                         )
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -593,17 +600,6 @@ fun ScrollScreen(navController: NavController) {
                                     modifier = Modifier.size(24.dp),
                                 )
                             }
-                            IconButton(
-                                onClick = { playerConnection.seekToPrevious() },
-                                enabled = canSkipPrevious && !isGuest,
-                            ) {
-                                Icon(
-                                    painter = painterResource(R.drawable.skip_previous),
-                                    contentDescription = "Previous",
-                                    tint = Color.White.copy(alpha = if (canSkipPrevious && !isGuest) 1f else 0.4f),
-                                    modifier = Modifier.size(32.dp),
-                                )
-                            }
                             Box(
                                 modifier = Modifier
                                     .size(56.dp)
@@ -617,17 +613,6 @@ fun ScrollScreen(navController: NavController) {
                                     contentDescription = if (isPlaying) "Pause" else "Play",
                                     tint = Color.Black,
                                     modifier = Modifier.size(30.dp),
-                                )
-                            }
-                            IconButton(
-                                onClick = { playerConnection.seekToNext() },
-                                enabled = canSkipNext && !isGuest,
-                            ) {
-                                Icon(
-                                    painter = painterResource(R.drawable.skip_next),
-                                    contentDescription = "Next",
-                                    tint = Color.White.copy(alpha = if (canSkipNext && !isGuest) 1f else 0.4f),
-                                    modifier = Modifier.size(32.dp),
                                 )
                             }
                             IconButton(onClick = playerConnection.player::toggleRepeatMode) {

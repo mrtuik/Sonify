@@ -1110,13 +1110,12 @@ class MainActivity : FragmentActivity() {
                                             // Home top bar): just pop back to the tab that is already in the
                                             // back stack. popUpTo+saveState/restoreState here restored a
                                             // stale Home entry and broke the Home screen.
-                                            val fromSubScreen =
-                                                navController.currentBackStackEntry?.destination?.route.let { r ->
-                                                    r != null && navigationItems.none { it.route == r }
-                                                }
+                                            // Same for Scroll (opened from the mini player on top of Home) and any other tab:
+                                            // if the target tab is already in the back stack, go back to it. The old
+                                            // popUpTo + restoreState path left the Home tab dead after visiting Scroll.
                                             val popped =
-                                                fromSubScreen &&
-                                                    navController.popBackStack(screen.route, inclusive = false)
+                                                runCatching { navController.popBackStack(screen.route, inclusive = false) }
+                                                    .getOrDefault(false)
                                             if (!popped) {
                                                 navController.navigate(screen.route) {
                                                     popUpTo(navController.graph.startDestinationId) {

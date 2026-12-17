@@ -166,7 +166,7 @@ fun PlayerSettings(
     )
     val (preloadOnMetered, onPreloadOnMeteredChange) = rememberPreference(
         PreloadOnMeteredKey,
-        defaultValue = false
+        defaultValue = true
     )
     val (autoLoadMore, onAutoLoadMoreChange) = rememberPreference(
         AutoLoadMoreKey,

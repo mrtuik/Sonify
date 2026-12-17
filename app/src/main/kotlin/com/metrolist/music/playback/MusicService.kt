@@ -243,6 +243,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
@@ -4011,7 +4013,9 @@ class MusicService :
         if (currentMediaId == null) return
         preloadJob =
             scope.launch {
-                delay(PRELOAD_DELAY_MS)
+                // Scroll feed: people swipe fast, so warm up the next songs almost immediately.
+                val feedNow = currentQueue is PersonalFeedQueue
+                delay(if (feedNow) FEED_PRELOAD_DELAY_MS else PRELOAD_DELAY_MS)
                 if (player.currentMediaItem?.mediaId != currentMediaId) return@launch
 
                 val ids = mutableListOf<String>()
@@ -4034,10 +4038,15 @@ class MusicService :
                 if (ids.isEmpty()) return@launch
 
                 withContext(Dispatchers.IO) {
+                    if (feedNow && canPreloadNow()) {
+                        // Resolve the stream URLs of the next songs in parallel first (that is the slow part of
+                        // starting a song), so a swipe finds the URL ready instead of resolving it from scratch.
+                        ids.map { id -> async { runCatching { songUrlCache[id] ?: resolveStreamForPreload(id) } } }.awaitAll()
+                    }
                     for (id in ids) {
                         if (!isActive) break
                         if (!canPreloadNow()) break
-                        if (!waitForHealthyBuffer()) break
+                        if (!waitForHealthyBuffer(if (feedNow) 4_000L else 15_000L)) break
                         runCatching { preloadSong(id) }
                             .onFailure { Timber.tag(TAG).w(it, "Preload failed for $id") }
                     }
@@ -4049,15 +4058,15 @@ class MusicService :
      * Preloading shares bandwidth with the song that is playing. Only start it once the current song
      * has a comfortable buffer, so preloading can never starve playback on a slow connection.
      */
-    private suspend fun waitForHealthyBuffer(): Boolean {
+    private suspend fun waitForHealthyBuffer(minBufferMs: Long = 15_000L): Boolean {
         repeat(12) {
             val healthy =
                 withContext(Dispatchers.Main) {
                     !player.playWhenReady ||
-                        (player.playbackState != Player.STATE_BUFFERING && player.totalBufferedDuration >= 15_000L)
+                        (player.playbackState != Player.STATE_BUFFERING && player.totalBufferedDuration >= minBufferMs)
                 }
             if (healthy) return true
-            delay(5_000)
+            delay(if (minBufferMs < 15_000L) 1_000L else 5_000L)
         }
         return false
     }
@@ -4068,7 +4077,7 @@ class MusicService :
         if (!dataStore.get(EnableSongCacheKey, true)) return false
         if (castConnectionHandler?.isCasting?.value == true) return false
 
-        val allowMetered = dataStore.get(PreloadOnMeteredKey, false)
+        val allowMetered = dataStore.get(PreloadOnMeteredKey, true)
         if (!allowMetered) {
             if (connectivityManager.isActiveNetworkMetered) return false
             if (connectivityManager.restrictBackgroundStatus ==
@@ -5746,6 +5755,7 @@ class MusicService :
 
         // Preload of upcoming songs
         private const val PRELOAD_DELAY_MS = 10_000L
+        private const val FEED_PRELOAD_DELAY_MS = 1_200L
         private const val PRELOAD_COUNT = 3
         private const val PRELOAD_BYTES = 1_500_000L // ~1 min of audio at 192 kbps
         const val PERSISTENT_QUEUE_FILE = "persistent_queue.data"
