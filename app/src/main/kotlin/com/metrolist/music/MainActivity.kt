@@ -1284,11 +1284,13 @@ class MainActivity : FragmentActivity() {
                                 // NavHost with animations (Material 3 Expressive style)
                                 NavHost(
                                     navController = navController,
+                                    // The app always opens on the Scroll screen (first install, fresh start, restart);
+                                    // only the Search / Library launcher shortcuts open something else.
                                     startDestination =
-                                        when (tabOpenedFromShortcut ?: defaultOpenTab) {
-                                            NavigationTab.HOME -> Screens.Home
+                                        when (tabOpenedFromShortcut) {
                                             NavigationTab.SEARCH -> Screens.Search
                                             NavigationTab.LIBRARY -> Screens.Library
+                                            else -> Screens.Scroll
                                         }.route,
                                     enterTransition = {
                                         val currentRouteIndex = routeIndexMap[targetState.destination.route] ?: -1
