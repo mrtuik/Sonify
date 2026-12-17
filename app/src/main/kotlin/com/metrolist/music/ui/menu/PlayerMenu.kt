@@ -107,7 +107,7 @@ import kotlin.math.round
 @Composable
 fun PlayerMenu(
     mediaMetadata: MediaMetadata?,
-    playerBottomSheetState: BottomSheetState,
+    playerBottomSheetState: BottomSheetState?,
     isQueueTrigger: Boolean? = false,
     onShowDetailsDialog: () -> Unit,
     onDismiss: () -> Unit,
@@ -205,7 +205,7 @@ fun PlayerMenu(
                             .clickable {
                                 navController.navigate("artist/${artist.id}")
                                 showSelectArtistDialog = false
-                                playerBottomSheetState.collapseSoft()
+                                playerBottomSheetState?.collapseSoft()
                                 onDismiss()
                             }.padding(horizontal = 24.dp),
                 ) {
@@ -411,7 +411,7 @@ fun PlayerMenu(
                                     onClick = {
                                         if (mediaMetadata.artists.size == 1) {
                                             navController.navigate("artist/${mediaMetadata.artists[0].id}")
-                                            playerBottomSheetState.collapseSoft()
+                                            playerBottomSheetState?.collapseSoft()
                                             onDismiss()
                                         } else {
                                             showSelectArtistDialog = true
@@ -444,7 +444,7 @@ fun PlayerMenu(
                                         } else {
                                             navController.navigate("album/${mediaMetadata.album.id}")
                                         }
-                                        playerBottomSheetState.collapseSoft()
+                                        playerBottomSheetState?.collapseSoft()
                                         onDismiss()
                                     },
                                 ),

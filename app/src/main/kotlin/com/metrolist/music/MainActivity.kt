@@ -194,6 +194,7 @@ import com.metrolist.music.ui.component.rememberBottomSheetState
 import com.metrolist.music.ui.component.shimmer.ShimmerTheme
 import com.metrolist.music.ui.menu.YouTubeSongMenu
 import com.metrolist.music.ui.player.BottomSheetPlayer
+import com.metrolist.music.ui.screens.ScrollEntry
 import com.metrolist.music.ui.screens.Screens
 import com.metrolist.music.ui.screens.navigationBuilder
 import com.metrolist.music.ui.screens.settings.ChangelogScreen
@@ -1073,6 +1074,8 @@ class MainActivity : FragmentActivity() {
                                     navigationItems,
                                 ) {
                                     { screen: Screens, isSelected: Boolean ->
+                                        // The Scroll tab always opens the taste feed; only the mini player opens it as the plain player.
+                                        if (screen == Screens.Scroll) ScrollEntry.keepQueue = false
                                         if (playerBottomSheetState.isExpanded) {
                                             playerBottomSheetState.collapseSoft()
                                         }

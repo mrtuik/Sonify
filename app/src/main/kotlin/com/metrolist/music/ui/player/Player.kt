@@ -942,9 +942,16 @@ fun BottomSheetPlayer(
             MiniPlayer(
                 positionState = positionState,
                 durationState = durationState,
-                onClick = { state.expandSoft() },
+                onClick = {
+                    // The old expanded player is gone: the Scroll screen is the main player now.
+                    com.metrolist.music.ui.screens.ScrollEntry.keepQueue = true
+                    navController.navigate(com.metrolist.music.ui.screens.Screens.Scroll.route) {
+                        launchSingleTop = true
+                    }
+                },
             )
         },
+        blockExpand = true,
     ) {
         val controlsContent: @Composable ColumnScope.(MediaMetadata) -> Unit = { mediaMetadata ->
             val playPauseRoundness by animateDpAsState(

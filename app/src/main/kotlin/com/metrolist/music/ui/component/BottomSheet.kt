@@ -64,6 +64,7 @@ fun BottomSheet(
     onDismiss: (() -> Unit)? = null,
     collapsedContent: @Composable BoxScope.() -> Unit,
     isExpandable: Boolean = true,
+    blockExpand: Boolean = false,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val density = LocalDensity.current
@@ -94,14 +95,18 @@ fun BottomSheet(
                 detectVerticalDragGestures(
                     onVerticalDrag = { change, dragAmount ->
                         velocityTracker.addPointerInputChange(change)
-                        state.dispatchRawDelta(dragAmount)
+                        // blockExpand: the sheet may still be swiped down (dismiss) but never up (expand).
+                        if (!blockExpand || dragAmount > 0f || state.value < state.collapsedBound) {
+                            state.dispatchRawDelta(dragAmount)
+                        }
                     },
                     onDragCancel = {
                         velocityTracker.resetTracking()
                         state.snapTo(state.collapsedBound)
                     },
                     onDragEnd = {
-                        val velocity = -velocityTracker.calculateVelocity().y
+                        val rawVelocity = -velocityTracker.calculateVelocity().y
+                        val velocity = if (blockExpand) minOf(rawVelocity, 0f) else rawVelocity
                         velocityTracker.resetTracking()
                         state.performFling(velocity, onDismiss)
                     }
@@ -151,7 +156,7 @@ fun BottomSheet(
                     }.clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
-                        onClick = { if (isExpandable) state.expandSoft() },
+                        onClick = { if (isExpandable && !blockExpand) state.expandSoft() },
                     )
                     .focusable(false)
                     .fillMaxWidth()

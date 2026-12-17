@@ -119,9 +119,45 @@ import com.metrolist.music.extensions.toggleRepeatMode
 import com.metrolist.music.taste.TasteEngine
 import com.metrolist.music.ui.theme.SpotifyGreen
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.window.DialogProperties
+import android.widget.Toast
+import kotlin.math.roundToInt
+import com.metrolist.music.LocalListenTogetherManager
+import com.metrolist.music.listentogether.RoomRole
+import com.metrolist.music.constants.SleepTimerDefaultKey
+import com.metrolist.music.constants.SleepTimerFadeOutKey
+import com.metrolist.music.constants.SleepTimerStopAfterCurrentSongKey
+import com.metrolist.music.ui.component.LocalBottomSheetPageState
+import com.metrolist.music.ui.component.LocalMenuState
+import com.metrolist.music.ui.component.LoveWaveformSeekBar
+import com.metrolist.music.ui.menu.PlayerMenu
+import com.metrolist.music.ui.player.InlineLyricsView
+import com.metrolist.music.ui.utils.ShowMediaInfo
+import com.metrolist.music.utils.safeDataStoreEdit
 
 /**
- * Reels-style "Scroll" tab. It does NOT own a player: it is a vertical pager over the
+ * How the Scroll screen was opened.
+ * keepQueue = true  -> opened as THE player (mini player tap): the current queue is kept as it is.
+ * keepQueue = false -> opened from the Scroll tab: switches to the taste-based "For You" feed.
+ */
+object ScrollEntry {
+    @Volatile
+    var keepQueue: Boolean = false
+}
+
+/**
+ * Reels-style "Scroll" tab, now also the main player. It does NOT own a player: it is a vertical pager over the
  * existing playback queue, so audio keeps playing in the background with the normal
  * media notification. Swiping jumps to that queue item; the service already loads
  * more radio songs automatically when the queue runs low.
@@ -135,14 +171,34 @@ fun ScrollScreen(navController: NavController) {
     val isPlaying by playerConnection.isPlaying.collectAsStateWithLifecycle()
     val song by playerConnection.currentSong.collectAsStateWithLifecycle()
     val liked = song?.song?.liked == true
+    val feedMode = !ScrollEntry.keepQueue
+    val shuffleOn by playerConnection.shuffleModeEnabled.collectAsStateWithLifecycle()
+    val canSkipPrevious by playerConnection.canSkipPrevious.collectAsStateWithLifecycle()
+    val canSkipNext by playerConnection.canSkipNext.collectAsStateWithLifecycle()
+    val listenTogetherManager = LocalListenTogetherManager.current
+    val listenTogetherRoleState = listenTogetherManager?.role?.collectAsStateWithLifecycle(initialValue = RoomRole.NONE)
+    val isGuest = listenTogetherRoleState?.value == RoomRole.GUEST
+    val menuState = LocalMenuState.current
+    val bottomSheetPageState = LocalBottomSheetPageState.current
+    var showLyrics by rememberSaveable { mutableStateOf(false) }
+    var showQueue by remember { mutableStateOf(false) }
+    var showSleepDialog by remember { mutableStateOf(false) }
+    var sleepActive by remember { mutableStateOf(false) }
+    var dragMs by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            sleepActive = playerConnection.service.sleepTimer?.isActive ?: false
+            delay(1000)
+        }
+    }
     val context = LocalContext.current
     val database = LocalDatabase.current
     var showPlaylistDialog by remember { mutableStateOf(false) }
     val (hintShown, setHintShown) = rememberPreference(ScrollSwipeHintShownKey, defaultValue = false)
 
     val scope = rememberCoroutineScope()
-    // Opening the tab always switches to the taste-based feed (keeps the current song, replaces what is upcoming).
-    LaunchedEffect(Unit) { playerConnection.service.ensurePersonalFeed() }
+    // Opening the TAB always switches to the taste-based feed (keeps the current song, replaces what is upcoming).
+    LaunchedEffect(Unit) { if (!ScrollEntry.keepQueue) playerConnection.service.ensurePersonalFeed() }
     var pullProgress by remember { mutableFloatStateOf(0f) }
     var refreshing by remember { mutableStateOf(false) }
     val refreshFeed: (String?) -> Unit = { seedId ->
@@ -238,7 +294,7 @@ fun ScrollScreen(navController: NavController) {
         snapshotFlow { pagerState.currentPage to latestWindows.size }
             .collectLatest { (page, size) ->
                 var tries = 0
-                while (size - page - 1 < 6 && tries < 8) {
+                while (!ScrollEntry.keepQueue && size - page - 1 < 6 && tries < 8) {
                     playerConnection.service.topUpFeed()
                     tries++
                     delay(2000)
@@ -357,7 +413,7 @@ fun ScrollScreen(navController: NavController) {
                             playerConnection.toggleLike()
                             scope.launch {
                                 delay(700)
-                                playerConnection.service.refreshFeedTail()
+                                if (!ScrollEntry.keepQueue) playerConnection.service.refreshFeedTail()
                             }
                         }
                     },
@@ -396,6 +452,21 @@ fun ScrollScreen(navController: NavController) {
                         .fillMaxWidth()
                         .aspectRatio(1f),
                 ) {
+                    if (isCurrent && showLyrics) {
+                        Box(
+                            Modifier
+                                .fillMaxSize()
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(Color.Black.copy(alpha = 0.45f)),
+                        ) {
+                            InlineLyricsView(
+                                mediaMetadata = meta,
+                                showLyrics = true,
+                                positionProvider = { positionMs },
+                            )
+                        }
+                    }
+                    if (!(isCurrent && showLyrics)) {
                     AsyncImage(
                         model = art,
                         contentDescription = meta?.title,
@@ -418,9 +489,10 @@ fun ScrollScreen(navController: NavController) {
                             modifier = Modifier.align(Alignment.Center).size(72.dp),
                         )
                     }
+                    }
                 }
 
-                Spacer(Modifier.height(36.dp))
+                Spacer(Modifier.height(24.dp))
 
                 // Title, then the artists with an Instagram-style Follow button. Right side is left free
                 // for the icon column.
@@ -450,41 +522,110 @@ fun ScrollScreen(navController: NavController) {
                     }
                 }
 
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(6.dp))
 
-                // Play / pause + thin timeline on one line, like Resso (the timeline shimmers while loading).
-                Row(
-                    modifier = Modifier.fillMaxWidth().height(48.dp).padding(start = 12.dp, end = 72.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
+                // Waveform seek bar + times + shuffle / previous / play / next / repeat (the old player's controls).
+                Column(Modifier.fillMaxWidth().height(132.dp).padding(start = 24.dp, end = 72.dp)) {
                     if (isCurrent) {
-                        IconButton(onClick = { playerConnection.togglePlayPause() }) {
-                            Icon(
-                                painter = painterResource(if (isPlaying) R.drawable.pause else R.drawable.play),
-                                contentDescription = if (isPlaying) "Pause" else "Play",
-                                tint = Color.White,
-                                modifier = Modifier.size(32.dp),
-                            )
-                        }
-                        ThinTimeline(
-                            modifier = Modifier.weight(1f),
-                            progress = progress,
-                            loading = songLoading,
-                            onDrag = { f ->
-                                dragging = true
-                                progress = f
+                        LoveWaveformSeekBar(
+                            value = if (dragging) dragMs else positionMs.toFloat(),
+                            valueRange = 0f..durationMs.toFloat(),
+                            onValueChange = {
+                                if (!isGuest) {
+                                    dragging = true
+                                    dragMs = it
+                                }
                             },
-                            onSeek = { f ->
-                                val d = playerConnection.player.duration
-                                if (d > 0) playerConnection.seekTo((f * d).toLong())
+                            onValueChangeFinished = {
+                                if (dragging) {
+                                    playerConnection.seekTo(dragMs.toLong())
+                                    positionMs = dragMs.toLong()
+                                }
                                 dragging = false
                             },
+                            enabled = !isGuest && durationMs > 0L,
+                            seed = durationMs.hashCode(),
+                            modifier = Modifier.fillMaxWidth(),
                         )
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(
+                                formatMs(if (dragging) dragMs.toLong() else positionMs),
+                                color = Color.White.copy(0.7f),
+                                style = MaterialTheme.typography.labelSmall,
+                            )
+                            Text(
+                                formatMs(durationMs),
+                                color = Color.White.copy(0.7f),
+                                style = MaterialTheme.typography.labelSmall,
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth().weight(1f),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            IconButton(
+                                onClick = { playerConnection.player.shuffleModeEnabled = !shuffleOn },
+                                enabled = !isGuest,
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.shuffle),
+                                    contentDescription = "Shuffle",
+                                    tint = if (shuffleOn) SpotifyGreen else Color.White,
+                                    modifier = Modifier.size(24.dp),
+                                )
+                            }
+                            IconButton(
+                                onClick = { playerConnection.seekToPrevious() },
+                                enabled = canSkipPrevious && !isGuest,
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.skip_previous),
+                                    contentDescription = "Previous",
+                                    tint = Color.White.copy(alpha = if (canSkipPrevious && !isGuest) 1f else 0.4f),
+                                    modifier = Modifier.size(32.dp),
+                                )
+                            }
+                            Box(
+                                modifier = Modifier
+                                    .size(56.dp)
+                                    .clip(CircleShape)
+                                    .background(SpotifyGreen)
+                                    .clickable { playerConnection.togglePlayPause() },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    painter = painterResource(if (isPlaying) R.drawable.pause else R.drawable.play),
+                                    contentDescription = if (isPlaying) "Pause" else "Play",
+                                    tint = Color.Black,
+                                    modifier = Modifier.size(30.dp),
+                                )
+                            }
+                            IconButton(
+                                onClick = { playerConnection.seekToNext() },
+                                enabled = canSkipNext && !isGuest,
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.skip_next),
+                                    contentDescription = "Next",
+                                    tint = Color.White.copy(alpha = if (canSkipNext && !isGuest) 1f else 0.4f),
+                                    modifier = Modifier.size(32.dp),
+                                )
+                            }
+                            IconButton(onClick = playerConnection.player::toggleRepeatMode) {
+                                Icon(
+                                    painter = painterResource(if (repeatMode == Player.REPEAT_MODE_ONE) R.drawable.repeat_one else R.drawable.repeat),
+                                    contentDescription = "Repeat",
+                                    tint = if (repeatMode != Player.REPEAT_MODE_OFF) SpotifyGreen else Color.White,
+                                    modifier = Modifier.size(24.dp),
+                                )
+                            }
+                        }
                     }
                 }
             }
 
-            // Instagram-style vertical icon column on the right. Its last icon sits on the timeline level.
+            // Icon column on the right: like, share, download, lyrics, sleep timer, queue, more.
             if (isCurrent) {
                 Column(
                     modifier = Modifier
@@ -497,7 +638,7 @@ fun ScrollScreen(navController: NavController) {
                         playerConnection.toggleLike()
                         scope.launch {
                             delay(700)
-                            playerConnection.service.refreshFeedTail()
+                            if (!ScrollEntry.keepQueue) playerConnection.service.refreshFeedTail()
                         }
                     }) {
                         Icon(
@@ -521,14 +662,6 @@ fun ScrollScreen(navController: NavController) {
                             contentDescription = "Share",
                             tint = Color.White,
                             modifier = Modifier.size(26.dp),
-                        )
-                    }
-                    IconButton(onClick = { showPlaylistDialog = true }) {
-                        Icon(
-                            painter = painterResource(R.drawable.playlist_add),
-                            contentDescription = "Add to playlist",
-                            tint = Color.White,
-                            modifier = Modifier.size(28.dp),
                         )
                     }
                     // Download: tap to save, spinner while downloading (tap cancels), green check-circle when saved.
@@ -561,43 +694,61 @@ fun ScrollScreen(navController: NavController) {
                             )
                         }
                     }
-                    IconButton(onClick = playerConnection.player::toggleRepeatMode) {
+                    // Lyrics: shows the lyrics in place of the cover.
+                    IconButton(onClick = { showLyrics = !showLyrics }) {
                         Icon(
-                            painter = painterResource(if (repeatMode == Player.REPEAT_MODE_ONE) R.drawable.repeat_one else R.drawable.repeat),
-                            contentDescription = "Repeat",
-                            tint = if (repeatMode != Player.REPEAT_MODE_OFF) SpotifyGreen else Color.White,
+                            painter = painterResource(R.drawable.lyrics),
+                            contentDescription = "Lyrics",
+                            tint = if (showLyrics) SpotifyGreen else Color.White,
                             modifier = Modifier.size(26.dp),
                         )
                     }
-                    // More (vertical three dots): lowest icon, level with the timeline.
-                    Box {
-                        IconButton(onClick = { menuOpen = true }) {
-                            Icon(
-                                painter = painterResource(R.drawable.more_vert),
-                                contentDescription = "More",
-                                tint = Color.White,
-                                modifier = Modifier.size(26.dp),
-                            )
+                    // Sleep timer: tap to set, tap again to cancel while it is running.
+                    IconButton(onClick = {
+                        if (sleepActive) {
+                            playerConnection.service.sleepTimer?.clear()
+                            sleepActive = false
+                        } else {
+                            showSleepDialog = true
                         }
-                        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                            DropdownMenuItem(
-                                text = { Text("Refresh feed") },
-                                onClick = { menuOpen = false; refreshFeed(currentMeta?.id) },
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Not interested") },
-                                onClick = {
-                                    menuOpen = false
-                                    currentMeta?.let { m ->
-                                        scope.launch {
-                                            withContext(Dispatchers.IO) { taste.recordEvent(m, SignalKind.DISLIKE) }
-                                            playerConnection.service.refreshFeedTail()
-                                        }
-                                        playerConnection.player.seekToNextMediaItem()
+                    }) {
+                        Icon(
+                            painter = painterResource(R.drawable.bedtime),
+                            contentDescription = "Sleep timer",
+                            tint = if (sleepActive) SpotifyGreen else Color.White,
+                            modifier = Modifier.size(26.dp),
+                        )
+                    }
+                    IconButton(onClick = { showQueue = true }) {
+                        Icon(
+                            painter = painterResource(R.drawable.queue_music),
+                            contentDescription = "Queue",
+                            tint = Color.White,
+                            modifier = Modifier.size(26.dp),
+                        )
+                    }
+                    // More: the full song menu (volume, artist, album, library, speed dial, download,
+                    // listen together, details, equalizer, system equalizer, tempo & pitch).
+                    IconButton(onClick = {
+                        menuState.show {
+                            PlayerMenu(
+                                mediaMetadata = currentMeta,
+                                playerBottomSheetState = null,
+                                onShowDetailsDialog = {
+                                    currentMeta?.id?.let { id ->
+                                        bottomSheetPageState.show { ShowMediaInfo(id) }
                                     }
                                 },
+                                onDismiss = menuState::dismiss,
                             )
                         }
+                    }) {
+                        Icon(
+                            painter = painterResource(R.drawable.more_vert),
+                            contentDescription = "More",
+                            tint = Color.White,
+                            modifier = Modifier.size(26.dp),
+                        )
                     }
                 }
             }
@@ -649,14 +800,45 @@ fun ScrollScreen(navController: NavController) {
             )
         }
         Text(
-            "For You",
+            if (feedMode) "For You" else "Now Playing",
             color = Color.White.copy(0.8f),
             style = MaterialTheme.typography.labelLarge,
             modifier = Modifier.weight(1f),
             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
         )
-        // The three dots now live in the icon column (like Instagram); keep the title centred.
-        Spacer(Modifier.size(48.dp))
+        // Add to playlist lives in the header, right side.
+        IconButton(onClick = { showPlaylistDialog = true }) {
+            Icon(
+                painter = painterResource(R.drawable.playlist_add),
+                contentDescription = "Add to playlist",
+                tint = Color.White,
+                modifier = Modifier.size(26.dp),
+            )
+        }
+    }
+
+    if (showSleepDialog) {
+        SleepTimerDialog(onDismiss = { showSleepDialog = false })
+    }
+    if (showQueue) {
+        QueueSheet(
+            feedMode = feedMode,
+            onDismiss = { showQueue = false },
+            onRefresh = {
+                showQueue = false
+                refreshFeed(currentMeta?.id)
+            },
+            onNotInterested = {
+                showQueue = false
+                currentMeta?.let { m ->
+                    scope.launch {
+                        withContext(Dispatchers.IO) { taste.recordEvent(m, SignalKind.DISLIKE) }
+                        playerConnection.service.refreshFeedTail()
+                    }
+                    playerConnection.player.seekToNextMediaItem()
+                }
+            },
+        )
     }
 
     AnimatedVisibility(
@@ -794,5 +976,202 @@ private fun FollowChip(meta: MediaMetadata) {
             fontWeight = FontWeight.Bold,
             maxLines = 1,
         )
+    }
+}
+
+
+private fun formatMs(ms: Long): String {
+    val total = (ms / 1000L).coerceAtLeast(0L)
+    return "%d:%02d".format(total / 60L, total % 60L)
+}
+
+/** Sleep timer dialog (same options as the old player: minutes slider, set as default, end of song). */
+@Composable
+private fun SleepTimerDialog(onDismiss: () -> Unit) {
+    val playerConnection = LocalPlayerConnection.current ?: return
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val defaultSetTemplate = stringResource(R.string.sleep_timer_default_set)
+    val sleepTimerDefault by rememberPreference(SleepTimerDefaultKey, 30f)
+    var sleepTimerValue by remember { mutableFloatStateOf(sleepTimerDefault) }
+    val isAtDefault by remember {
+        derivedStateOf { sleepTimerValue.roundToInt() == sleepTimerDefault.roundToInt() }
+    }
+    LaunchedEffect(sleepTimerDefault) { sleepTimerValue = sleepTimerDefault }
+    val stopAfterCurrentSong by rememberPreference(SleepTimerStopAfterCurrentSongKey, false)
+    val fadeOut by rememberPreference(SleepTimerFadeOutKey, false)
+
+    AlertDialog(
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+        onDismissRequest = onDismiss,
+        icon = {
+            Icon(
+                painter = painterResource(R.drawable.bedtime),
+                contentDescription = null,
+            )
+        },
+        title = { Text(stringResource(R.string.sleep_timer)) },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    onDismiss()
+                    playerConnection.service.sleepTimer?.start(
+                        minute = sleepTimerValue.roundToInt(),
+                        stopAfterCurrentSong = stopAfterCurrentSong,
+                        fadeOut = fadeOut,
+                    )
+                },
+            ) {
+                Text(stringResource(android.R.string.ok))
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(android.R.string.cancel))
+            }
+        },
+        text = {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    text = pluralStringResource(
+                        R.plurals.minute,
+                        sleepTimerValue.roundToInt(),
+                        sleepTimerValue.roundToInt(),
+                    ),
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+                Slider(
+                    value = sleepTimerValue,
+                    onValueChange = { sleepTimerValue = it },
+                    valueRange = 5f..120f,
+                    steps = (120 - 5) / 5 - 1,
+                )
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    if (!isAtDefault) {
+                        TextButton(
+                            onClick = {
+                                scope.launch {
+                                    context.safeDataStoreEdit { settings ->
+                                        settings[SleepTimerDefaultKey] = sleepTimerValue
+                                    }
+                                }
+                                Toast.makeText(
+                                    context,
+                                    String.format(defaultSetTemplate, sleepTimerValue.roundToInt()),
+                                    Toast.LENGTH_SHORT,
+                                ).show()
+                            },
+                        ) {
+                            Text(stringResource(R.string.set_as_default))
+                        }
+                    }
+                    TextButton(
+                        onClick = {
+                            onDismiss()
+                            playerConnection.service.sleepTimer?.start(minute = -1)
+                        },
+                    ) {
+                        Text(stringResource(R.string.end_of_song))
+                    }
+                }
+            }
+        },
+    )
+}
+
+/** Queue: tap a song to play it, X removes it. In the For You feed it also has Refresh feed / Not interested. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun QueueSheet(
+    feedMode: Boolean,
+    onDismiss: () -> Unit,
+    onRefresh: () -> Unit,
+    onNotInterested: () -> Unit,
+) {
+    val playerConnection = LocalPlayerConnection.current ?: return
+    val windows by playerConnection.queueWindows.collectAsStateWithLifecycle()
+    val currentIndex by playerConnection.currentWindowIndex.collectAsStateWithLifecycle()
+    val listState = rememberLazyListState()
+    LaunchedEffect(Unit) {
+        if (currentIndex in windows.indices) listState.scrollToItem(currentIndex)
+    }
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = Color(0xFF121212),
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 20.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                "Queue",
+                color = Color.White,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.weight(1f),
+            )
+            if (feedMode) {
+                TextButton(onClick = onRefresh) { Text("Refresh feed") }
+                TextButton(onClick = onNotInterested) { Text("Not interested") }
+            }
+        }
+        LazyColumn(
+            state = listState,
+            modifier = Modifier.fillMaxWidth().weight(1f, fill = false),
+        ) {
+            itemsIndexed(windows) { index, w ->
+                val m = w.mediaItem.metadata
+                val isCurrentItem = index == currentIndex
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            val p = playerConnection.player
+                            p.seekToDefaultPosition(index)
+                            if (p.playbackState == Player.STATE_IDLE) p.prepare()
+                            p.playWhenReady = true
+                        }
+                        .padding(horizontal = 20.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    AsyncImage(
+                        model = m?.thumbnailUrl?.resize(120, 120),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.size(44.dp).clip(RoundedCornerShape(6.dp)),
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            m?.title.orEmpty(),
+                            color = if (isCurrentItem) SpotifyGreen else Color.White,
+                            style = MaterialTheme.typography.bodyLarge,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            m?.artists?.joinToString { it.name }.orEmpty(),
+                            color = Color.White.copy(0.6f),
+                            style = MaterialTheme.typography.bodySmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    if (!isCurrentItem) {
+                        IconButton(onClick = { playerConnection.player.removeMediaItem(index) }) {
+                            Icon(
+                                painter = painterResource(R.drawable.close),
+                                contentDescription = "Remove",
+                                tint = Color.White.copy(0.6f),
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        }
     }
 }
