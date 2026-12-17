@@ -409,6 +409,7 @@ class MusicService :
     lateinit var downloadCache: Cache
 
     lateinit var player: ExoPlayer
+        private set
 
     private val smartPicker by lazy { SmartNextPicker(this) }
 
@@ -427,7 +428,7 @@ class MusicService :
         val ranked = smartPicker.smartShuffle(songs, current).mapNotNull { byId[it.id] }
         return ranked + (indices - ranked.toSet()).shuffled()
     }
-        private set
+
     private var secondaryPlayer: ExoPlayer? = null
     private var fadingPlayer: ExoPlayer? = null
     private var isCrossfading = false
@@ -2002,10 +2003,10 @@ class MusicService :
         val isRadio = radioQueue?.isRadio == true
         val feedQueue = queue as? PersonalFeedQueue
         // Songs left including the current one, counted in play order (shuffle order when shuffle is on).
+        val shuffleOrder = if (player.shuffleModeEnabled) currentShuffleTraversal() else null
         val left =
-            if (player.shuffleModeEnabled) {
-                val order = currentShuffleTraversal().toList()
-                order.size - order.indexOf(player.currentMediaItemIndex).coerceAtLeast(0)
+            if (shuffleOrder != null) {
+                shuffleOrder.size - shuffleOrder.indexOf(player.currentMediaItemIndex).coerceAtLeast(0)
             } else {
                 player.mediaItemCount - player.currentMediaItemIndex
             }
@@ -2219,7 +2220,7 @@ class MusicService :
                     }
                 if (items.isEmpty() || player.playbackState == STATE_IDLE) return@launch
                 val oldCount = player.mediaItemCount
-                val oldOrder = if (player.shuffleModeEnabled) currentShuffleTraversal().toList() else null
+                val oldOrder = if (player.shuffleModeEnabled) currentShuffleTraversal()?.toList() else null
                 player.addMediaItems(items)
                 // With shuffle on, keep the new picks at the END so they don't cut into the user's list.
                 if (oldOrder != null) {
