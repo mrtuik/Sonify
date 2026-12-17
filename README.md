@@ -1,17 +1,17 @@
-<h1 align="center">Snipchat</h1>
+<h1 align="center">Sonify</h1>
 <p align="center">A YouTube Music client for Android with a brand-new look.</p>
 
-Snipchat (formerly LoveMusic) is a redesigned fork of [Metrolist](https://github.com/MetrolistGroup/Metrolist) (GPL-3.0).
+Sonify (formerly LoveMusic) is a redesigned fork of [Metrolist](https://github.com/MetrolistGroup/Metrolist) (GPL-3.0).
 It talks to YouTube Music through the InnerTube API, so **no API key is needed**.
 
-## What's new in Snipchat
-- Renamed to **Snipchat**; the access / ad gate (Access ID, Start.io ads) is removed - the app opens for everyone
+## What's new in Sonify
+- Renamed to **Sonify**; the access / ad gate (Access ID, Start.io ads) is removed - the app opens for everyone
 - Home copied from the reference UI: story row (demo), big rounded song cards, glass chips
 - Floating glass tab bar (icons only)
 - Chat + dating features are planned for the next version
 
 ## Earlier LoveMusic changes
-- New name, package (`com.snipchat.tuik`) and launcher icon (heart + sound-wave)
+- New name, package (`com.sonify.tuik`) and launcher icon (heart + sound-wave)
 - Your own logo as launcher icon (red chat-bubble + music note), adaptive + themed icon
 - **Glass + Aurora design**: drifting pink/violet aurora glow behind Home and the player, translucent glass surfaces
 - **Everything floats**: floating glass navigation pill, floating glass mini-player, rounded artwork with soft shadow

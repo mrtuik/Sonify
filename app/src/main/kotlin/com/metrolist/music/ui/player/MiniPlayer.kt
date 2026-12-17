@@ -304,7 +304,7 @@ private fun NewMiniPlayer(
             gradientColors.getOrNull(1)?.let { base ->
                 // keep it dark enough for white text/icons
                 if (base.luminance() > 0.2f) lerp(base, Color.Black, 0.55f) else base
-            } ?: MiniPlayerBlack
+            }?.let { lerp(it, Color(0xFF181818), 0.65f) } ?: Color(0xFF181818)
         }
     val targetBackground = when (miniPlayerBackground) {
         MiniPlayerBackgroundStyle.DEFAULT -> songColor
@@ -398,9 +398,9 @@ private fun NewMiniPlayer(
                     .then(if (isTabletLandscape) Modifier.width(500.dp).align(Alignment.Center) else Modifier.fillMaxWidth())
                     .height(64.dp)
                     .offset { IntOffset(offsetXAnimatable.value.roundToInt(), 0) }
-                    .clip(RoundedCornerShape(32.dp))
+                    .clip(RoundedCornerShape(16.dp))
                     .background(color = backgroundColor)
-                    .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(32.dp))
+                    .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(16.dp))
                     .clickable(
                         interactionSource = interactionSource,
                         indication = LocalIndication.current,
@@ -449,7 +449,7 @@ private fun NewMiniPlayer(
                 modifier =
                     Modifier
                         .align(Alignment.BottomStart)
-                        .padding(horizontal = 28.dp)
+                        .padding(horizontal = 16.dp)
                         .fillMaxWidth()
                         .height(2.dp)
                         .drawWithContent {
@@ -530,9 +530,8 @@ private fun NewMiniPlayerThumbnail(mediaMetadata: MediaMetadata?) {
         contentAlignment = Alignment.Center,
         modifier =
             Modifier
-                .size(44.dp)
-                .clip(CircleShape)
-                .border(1.dp, Color.White.copy(alpha = 0.2f), CircleShape),
+                .size(46.dp)
+                .clip(RoundedCornerShape(10.dp)),
     ) {
         mediaMetadata?.let { metadata ->
             val thumbnailUrl =
@@ -543,7 +542,7 @@ private fun NewMiniPlayerThumbnail(mediaMetadata: MediaMetadata?) {
                 model = thumbnailUrl,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize().clip(CircleShape),
+                modifier = Modifier.fillMaxSize(),
             )
         }
     }
@@ -637,8 +636,7 @@ private fun NewMiniPlayerSongInfo(
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
-                overflow = TextOverflow.Clip,
-                modifier = Modifier.basicMarquee(iterations = 1, initialDelayMillis = 3000, velocity = 30.dp),
+                overflow = TextOverflow.Ellipsis,
             )
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -650,26 +648,10 @@ private fun NewMiniPlayerSongInfo(
                         color = onSurfaceColor.copy(alpha = 0.7f),
                         fontSize = 12.sp,
                         maxLines = 1,
-                        overflow = TextOverflow.Clip,
-                        modifier =
-                            Modifier
-                                .widthIn(max = 72.dp)
-                                .weight(1f, fill = false)
-                                .basicMarquee(iterations = 1, initialDelayMillis = 3000, velocity = 30.dp),
-                    )
-                }
-                metadata.artists.firstOrNull()?.id?.let { artistId ->
-                    Spacer(modifier = Modifier.width(6.dp))
-                    FollowTextButton(
-                        artistId = artistId,
-                        metadata = metadata,
-                        greenColor = greenColor,
-                        outlineColor = outlineColor,
-                        onSurfaceColor = onSurfaceColor,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
-
             AnimatedVisibility(visible = error != null, enter = fadeIn(), exit = fadeOut()) {
                 Text(
                     text = stringResource(R.string.error_playing),

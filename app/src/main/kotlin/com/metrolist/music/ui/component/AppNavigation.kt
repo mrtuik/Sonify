@@ -260,38 +260,12 @@ fun AppNavigationBar(
                     contentAlignment = Alignment.Center,
                 ) {
                     if (screen == Screens.Profile) {
-                        // Instagram-style profile tab: round photo, white ring when selected.
-                        Box(
-                            modifier =
-                                Modifier
-                                    .size(30.dp)
-                                    .clip(CircleShape)
-                                    .border(
-                                        if (isSelected) 2.dp else 1.dp,
-                                        if (isSelected) profileGreen else profileGreen.copy(alpha = 0.6f),
-                                        CircleShape,
-                                    )
-                                    .padding(3.dp)
-                                    .clip(CircleShape)
-                                    .background(Color.White.copy(alpha = 0.12f)),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            if (profileImageUrl != null) {
-                                AsyncImage(
-                                    model = profileImageUrl,
-                                    contentDescription = label,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxSize(),
-                                )
-                            } else {
-                                Icon(
-                                    painter = painterResource(id = R.drawable.account),
-                                    contentDescription = label,
-                                    tint = if (isSelected) profileGreen else profileGreen.copy(alpha = 0.6f),
-                                    modifier = Modifier.size(16.dp),
-                                )
-                            }
-                        }
+                        Icon(
+                            painter = painterResource(id = R.drawable.profile_line),
+                            contentDescription = label,
+                            tint = if (isSelected) selectedTint else unselectedTint,
+                            modifier = Modifier.size(25.dp),
+                        )
                     } else {
                         Icon(
                             painter = painterResource(id = iconRes),

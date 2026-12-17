@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Snipchat</string>
-    <string name="app_name_display" translatable="false">Snipchat</string>
+    <string name="app_name">Sonify</string>
+    <string name="app_name_display" translatable="false">Sonify</string>
     <string name="scroll">Scroll</string>
     <string name="chat">Chat</string>
     <string name="credits_original_project" translatable="false">Original project: Metrolist (GPL-3.0)</string>

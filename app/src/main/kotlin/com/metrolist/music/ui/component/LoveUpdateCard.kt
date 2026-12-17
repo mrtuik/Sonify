@@ -86,7 +86,7 @@ fun LoveUpdateCard(modifier: Modifier = Modifier) {
             Column(Modifier.weight(1f)) {
                 Text("Update available", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                 Text(
-                    "Snipchat ${info.version} is ready",
+                    "Sonify ${info.version} is ready",
                     style = MaterialTheme.typography.bodySmall,
                     color = Color(0xFFB3B3B3),
                 )
@@ -117,7 +117,7 @@ private fun LoveUpdateSheet(
         shape = RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp),
     ) {
         Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 24.dp)) {
-            Text("Snipchat ${info.version}", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            Text("Sonify ${info.version}", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             val meta =
                 listOfNotNull(
                     info.date.takeIf { it.isNotBlank() },

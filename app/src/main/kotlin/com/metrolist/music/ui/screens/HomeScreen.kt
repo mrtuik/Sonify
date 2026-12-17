@@ -1193,10 +1193,6 @@ fun HomeScreen(
                 state = lazylistState,
                 contentPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues(),
             ) {
-                item(key = "love_update_card") {
-                    com.metrolist.music.ui.component.LoveUpdateCard()
-                }
-
                 item(key = "snip_stories") {
                     SnipStoriesRow()
                 }

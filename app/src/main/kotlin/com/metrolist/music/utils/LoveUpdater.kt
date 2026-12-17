@@ -1,5 +1,5 @@
 /**
- * Snipchat in-app updater.
+ * Sonify in-app updater.
  * Reads the latest release (APK) + README.md (changelog) from github.com/mrtuik/LoveMusicUpdates.
  * Public repo -> no token needed.
  */
@@ -70,7 +70,7 @@ object LoveUpdater {
             connectTimeout = 15_000
             readTimeout = 30_000
             instanceFollowRedirects = true
-            setRequestProperty("User-Agent", "Snipchat-Updater")
+            setRequestProperty("User-Agent", "Sonify-Updater")
             setRequestProperty("Accept", accept)
         }
 
@@ -199,7 +199,7 @@ object LoveUpdater {
             runCatching {
                 val dir = File(appCtx.cacheDir, "updates").apply { mkdirs() }
                 dir.listFiles()?.forEach { it.delete() }
-                val out = File(dir, "Snipchat-${info.tag}.apk")
+                val out = File(dir, "Sonify-${info.tag}.apk")
                 val c = open(info.apkUrl)
                 try {
                     if (c.responseCode !in 200..299) error("HTTP ${c.responseCode}")
@@ -238,7 +238,7 @@ object LoveUpdater {
     fun install(context: Context, file: File) {
         val ctx = context.applicationContext
         if (!ctx.packageManager.canRequestPackageInstalls()) {
-            // User must allow "Install unknown apps" for Snipchat once, then tap Install again.
+            // User must allow "Install unknown apps" for Sonify once, then tap Install again.
             ctx.startActivity(
                 Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${ctx.packageName}"))
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),

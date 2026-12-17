@@ -409,6 +409,24 @@ class MusicService :
     lateinit var downloadCache: Cache
 
     lateinit var player: ExoPlayer
+
+    private val smartPicker by lazy { SmartNextPicker(this) }
+
+    private fun smartSong(m: com.metrolist.music.models.MediaMetadata) =
+        SmartSong(m.id, m.title, m.artists.joinToString(", ") { it.name }, m.duration.coerceAtLeast(0) * 1000L)
+
+    /** Orders queue indices by taste/vibe. Only the first 100 picks are scored, to avoid UI lag on huge queues. */
+    private fun smartOrder(indices: List<Int>): List<Int> {
+        val byId = LinkedHashMap<String, Int>()
+        val songs = ArrayList<SmartSong>()
+        for (i in indices.shuffled()) {
+            val meta = player.getMediaItemAt(i).metadata ?: continue
+            if (songs.size < 100 && byId.putIfAbsent(meta.id, i) == null) songs.add(smartSong(meta))
+        }
+        val current = player.currentMetadata?.let { smartSong(it) }
+        val ranked = smartPicker.smartShuffle(songs, current).mapNotNull { byId[it.id] }
+        return ranked + (indices - ranked.toSet()).shuffled()
+    }
         private set
     private var secondaryPlayer: ExoPlayer? = null
     private var fadingPlayer: ExoPlayer? = null
@@ -2591,6 +2609,7 @@ class MusicService :
 
                 val song = songEntity.toggleLike(syncToYouTube = false)
 
+                if (song.liked) player.currentMetadata?.let { smartPicker.onLiked(smartSong(it)) }
                 updateNotification(isLiked = song.liked)
                 updateWidgetUI(player.isPlaying, isLiked = song.liked)
 
@@ -3282,31 +3301,22 @@ class MusicService :
             val originalIndices = (0 until originalQueueSize).filter { it != currentIndex }.toMutableList()
             val addedIndices = (originalQueueSize until totalCount).filter { it != currentIndex }.toMutableList()
 
-            originalIndices.shuffle()
-            addedIndices.shuffle()
 
             val shuffledIndices = IntArray(totalCount)
             var pos = 0
             shuffledIndices[pos++] = currentIndex
 
             if (currentIndex < originalQueueSize) {
-                originalIndices.forEach { shuffledIndices[pos++] = it }
-                addedIndices.forEach { shuffledIndices[pos++] = it }
+                smartOrder(originalIndices).forEach { shuffledIndices[pos++] = it }
+                smartOrder(addedIndices).forEach { shuffledIndices[pos++] = it }
             } else {
-                (0 until originalQueueSize).shuffled().forEach { shuffledIndices[pos++] = it }
-                addedIndices.forEach { shuffledIndices[pos++] = it }
+                smartOrder((0 until originalQueueSize).toList()).forEach { shuffledIndices[pos++] = it }
+                smartOrder(addedIndices).forEach { shuffledIndices[pos++] = it }
             }
             player.setShuffleOrder(DefaultShuffleOrder(shuffledIndices, System.currentTimeMillis()))
         } else {
-            val shuffledIndices = IntArray(totalCount) { it }
-            shuffledIndices.shuffle()
-            // Ensure current item is first in the shuffle order
-            val currentItemIndexInShuffled = shuffledIndices.indexOf(currentIndex)
-            if (currentItemIndexInShuffled != -1) { // Should always be true if totalCount > 0
-                val temp = shuffledIndices[0]
-                shuffledIndices[0] = shuffledIndices[currentItemIndexInShuffled]
-                shuffledIndices[currentItemIndexInShuffled] = temp
-            }
+            val rest = smartOrder((0 until totalCount).filter { it != currentIndex })
+            val shuffledIndices = (listOf(currentIndex) + rest).toIntArray()
             player.setShuffleOrder(DefaultShuffleOrder(shuffledIndices, System.currentTimeMillis()))
         }
     }
@@ -4670,6 +4680,10 @@ class MusicService :
     ) {
         val mediaItem = eventTime.timeline.getWindow(eventTime.windowIndex, Timeline.Window()).mediaItem
         val historyDurationMs = dataStore[HistoryDuration]?.times(1000f) ?: 30000f
+
+        if (!dataStore.get(PauseListenHistoryKey, false)) {
+            mediaItem.metadata?.let { smartPicker.onPlayed(smartSong(it), playbackStats.totalPlayTimeMs) }
+        }
 
         // Taste tracking records EVERY listen (incl. quick skips); history below only keeps long ones.
         if (playbackStats.totalPlayTimeMs >= 1500 && !dataStore.get(PauseListenHistoryKey, false)) {

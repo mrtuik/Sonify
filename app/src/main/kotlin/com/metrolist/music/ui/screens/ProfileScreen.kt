@@ -1,5 +1,5 @@
 /**
- * Snipchat (C) 2026
+ * Sonify (C) 2026
  * Based on Metrolist (GPL-3.0). Licensed under GPL-3.0.
  *
  * Profile tab (Instagram style): round photo with a gradient ring, name, quick buttons and shortcuts.
@@ -64,134 +64,83 @@ fun ProfileScreen(
                 .statusBarsPadding()
                 .padding(bottomPadding),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = name,
-                color = MaterialTheme.colorScheme.onBackground,
-                fontSize = 22.sp,
-                fontWeight = FontWeight.Bold,
-            )
-            Box(
-                modifier =
-                    Modifier
-                        .size(44.dp)
-                        .clip(CircleShape)
-                        .clickable { navController.navigate("settings") },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.settings),
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onBackground,
-                )
-            }
-        }
+        Text(
+            "Profile",
+            color = MaterialTheme.colorScheme.onBackground,
+            fontSize = 28.sp,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(start = 20.dp, top = 16.dp, bottom = 16.dp),
+        )
 
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Box(
-                modifier =
-                    Modifier
-                        .size(96.dp)
-                        .clip(CircleShape)
-                        .background(
-                            Brush.sweepGradient(
-                                listOf(Color(0xFF3B6CFF), Color(0xFFB36BFF), Color(0xFFFF4D8D), Color(0xFF3B6CFF)),
-                            ),
-                        ),
-                contentAlignment = Alignment.Center,
+        ProfileCard {
+            Row(
+                modifier = Modifier.fillMaxWidth().clickable(onClick = onOpenAccount).padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(
-                    modifier =
-                        Modifier
-                            .size(90.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.background),
+                    modifier = Modifier.size(64.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.08f)),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Box(
-                        modifier =
-                            Modifier
-                                .size(82.dp)
-                                .clip(CircleShape)
-                                .background(Color.White.copy(alpha = 0.12f)),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        if (imageUrl != null) {
-                            AsyncImage(
-                                model = imageUrl,
-                                contentDescription = null,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize(),
-                            )
-                        } else {
-                            Icon(
-                                painter = painterResource(R.drawable.account),
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(44.dp),
-                            )
-                        }
+                    if (imageUrl != null) {
+                        AsyncImage(
+                            model = imageUrl,
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    } else {
+                        Icon(
+                            painterResource(R.drawable.profile_line),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(34.dp),
+                        )
                     }
                 }
-            }
-            Spacer(Modifier.width(20.dp))
-            Column {
-                Text(
-                    text = name,
-                    color = MaterialTheme.colorScheme.onBackground,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Text(
-                    text = "Snipchat",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 14.sp,
-                )
+                Spacer(Modifier.width(16.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(name, color = MaterialTheme.colorScheme.onBackground, fontSize = 19.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    Text("Manage account", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+                }
+                Icon(painterResource(R.drawable.navigate_next), null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
 
-        Spacer(Modifier.height(18.dp))
-
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            ProfileButton("Account", Modifier.weight(1f), onOpenAccount)
-            ProfileButton("Library", Modifier.weight(1f)) { navController.navigate(Screens.Library.route) }
-            ProfileButton("Settings", Modifier.weight(1f)) { navController.navigate("settings") }
+        SectionLabel("Your music")
+        ProfileCard {
+            ProfileRow(R.drawable.library_music, "Library") { navController.navigate(Screens.Library.route) }
+            ProfileRow(R.drawable.history, "History") { navController.navigate("history") }
+            ProfileRow(R.drawable.group_outlined, "Listen Together") { navController.navigate("listen_together_from_topbar") }
         }
 
-        Spacer(Modifier.height(20.dp))
-
-        ProfileRow(R.drawable.history, "History") { navController.navigate("history") }
-        ProfileRow(R.drawable.group_outlined, "Listen Together") { navController.navigate("listen_together_from_topbar") }
+        SectionLabel("App")
+        ProfileCard {
+            ProfileRow(R.drawable.settings, "Settings") { navController.navigate("settings") }
+        }
+        Spacer(Modifier.height(24.dp))
     }
 }
 
 @Composable
-private fun ProfileButton(
-    label: String,
-    modifier: Modifier,
-    onClick: () -> Unit,
-) {
-    Box(
-        modifier =
-            modifier
-                .clip(RoundedCornerShape(10.dp))
-                .background(Color.White.copy(alpha = 0.1f))
-                .clickable(onClick = onClick)
-                .padding(vertical = 10.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(label, color = MaterialTheme.colorScheme.onBackground, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-    }
+private fun ProfileCard(content: @Composable () -> Unit) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(Color.White.copy(alpha = 0.07f)),
+    ) { content() }
+}
+
+@Composable
+private fun SectionLabel(text: String) {
+    Text(
+        text,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        fontSize = 13.sp,
+        fontWeight = FontWeight.SemiBold,
+        modifier = Modifier.padding(start = 24.dp, top = 24.dp, bottom = 8.dp),
+    )
 }
 
 @Composable
@@ -211,6 +160,7 @@ private fun ProfileRow(
             modifier = Modifier.size(24.dp),
         )
         Spacer(Modifier.width(16.dp))
-        Text(label, color = MaterialTheme.colorScheme.onBackground, fontSize = 16.sp)
+        Text(label, color = MaterialTheme.colorScheme.onBackground, fontSize = 16.sp, modifier = Modifier.weight(1f))
+        Icon(painterResource(R.drawable.navigate_next), null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

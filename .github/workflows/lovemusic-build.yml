@@ -1,4 +1,4 @@
-name: Snipchat APK
+name: Sonify APK
 
 # Push to main (or run manually) -> installable APK in the Actions "Artifacts" section.
 # SVG icons in svg-icons/ are converted to Android vector drawables automatically before the build.
@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   build:
-    name: Build Snipchat (optimized release APK)
+    name: Build Sonify (optimized release APK)
     runs-on: ubuntu-latest
     timeout-minutes: 45
 
@@ -74,15 +74,15 @@ jobs:
       - name: Build APK (FOSS release, R8 optimized, debug-key signed so it installs directly)
         run: ./gradlew --console=plain assembleFossRelease -x lint --warning-mode summary
         env:
-          METROLIST_APP_NAME: Snipchat
-          METROLIST_APPLICATION_ID: com.snipchat.tuik
+          METROLIST_APP_NAME: Sonify
+          METROLIST_APPLICATION_ID: com.sonify.tuik
           LASTFM_API_KEY: ${{ secrets.LASTFM_API_KEY }}
           LASTFM_SECRET: ${{ secrets.LASTFM_SECRET }}
 
       - name: Collect APKs
         run: |
           mkdir -p out
-          find app/build/outputs/apk -name "*.apk" -exec cp {} out/Snipchat-v${VERSION_NAME}.apk \;
+          find app/build/outputs/apk -name "*.apk" -exec cp {} out/Sonify-v${VERSION_NAME}.apk \;
           ls -la out
 
       # Release assets do NOT count against the Actions artifact storage quota.
@@ -93,7 +93,7 @@ jobs:
           gh release create "v${VERSION_NAME}" out/*.apk \
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
-            --title "Snipchat v${VERSION_NAME}" \
+            --title "Sonify v${VERSION_NAME}" \
             --notes "Optimized release build (debug-key signed), versionCode ${VERSION_CODE}" \
             --prerelease
 
@@ -102,6 +102,6 @@ jobs:
         uses: actions/upload-artifact@v4
         continue-on-error: true
         with:
-          name: Snipchat-v${{ env.VERSION_NAME }}
+          name: Sonify-v${{ env.VERSION_NAME }}
           path: out/*.apk
           retention-days: 1
