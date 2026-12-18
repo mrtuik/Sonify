@@ -952,7 +952,6 @@ private fun FollowChip(meta: MediaMetadata) {
     Box(
         Modifier
             .clip(shape)
-            .border(1.dp, Color.White.copy(alpha = if (followed) 0.35f else 0.8f), shape)
             .clickable {
                 database.transaction {
                     val artist = libraryArtist?.artist
@@ -970,13 +969,13 @@ private fun FollowChip(meta: MediaMetadata) {
                     }
                 }
             }
-            .padding(horizontal = 12.dp, vertical = 4.dp),
+            .padding(horizontal = 8.dp, vertical = 4.dp),
     ) {
         Text(
             text = if (followed) "Following" else "Follow",
             color = if (followed) SpotifyGreen else Color.White,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Bold,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.ExtraBold,
             maxLines = 1,
         )
     }
