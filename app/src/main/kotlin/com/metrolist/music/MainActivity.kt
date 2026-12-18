@@ -401,6 +401,20 @@ class MainActivity : FragmentActivity() {
         window.decorView.layoutDirection = View.LAYOUT_DIRECTION_LTR
         WindowCompat.setDecorFitsSystemWindows(window, false)
 
+        // One-time ask to exempt the app from battery optimisation. Phones like Oppo / Realme / Xiaomi otherwise
+        // throttle or kill the background music service and the stream cuts out mid-song.
+        runCatching {
+            val sp = getSharedPreferences("sonify_prefs", MODE_PRIVATE)
+            val pm = getSystemService(POWER_SERVICE) as android.os.PowerManager
+            if (!sp.getBoolean("battery_prompt_shown", false) && !pm.isIgnoringBatteryOptimizations(packageName)) {
+                sp.edit().putBoolean("battery_prompt_shown", true).apply()
+                startActivity(
+                    Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS)
+                        .setData(android.net.Uri.parse("package:$packageName")),
+                )
+            }
+        }
+
         // Initialize Listen Together manager
         listenTogetherManager.initialize()
 

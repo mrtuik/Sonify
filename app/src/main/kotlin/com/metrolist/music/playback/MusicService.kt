@@ -786,6 +786,9 @@ class MusicService :
 
         connectivityManager = getSystemService()!!
         connectivityObserver = NetworkConnectivityObserver(this)
+        connectivityObserver.onNetworkChanged = {
+            runCatching { streamHttpClient.connectionPool.evictAll() }
+        }
 
         isScreenOff = getSystemService<PowerManager>()?.isInteractive == false
         val screenStateFilter =
@@ -850,7 +853,7 @@ class MusicService :
             var resumeAttempts = 0
             var stallRecoveries = 0
             while (true) {
-                delay(3000)
+                delay(2000)
                 if (!playerInitialized.value || player.mediaItemCount == 0) {
                     stalledTicks = 0
                     continue
@@ -889,7 +892,7 @@ class MusicService :
                 val stuck = state == Player.STATE_IDLE || state == Player.STATE_BUFFERING
                 if (stuck && pos == lastPos) stalledTicks++ else stalledTicks = 0
                 lastPos = pos
-                if (stalledTicks >= 4 && stallRecoveries < 5) {
+                if (stalledTicks >= 3 && stallRecoveries < 10) {
                     stalledTicks = 0
                     stallRecoveries++
                     waitingForNetworkConnection.value = false
@@ -4171,6 +4174,29 @@ class MusicService :
         )
     }
 
+    /**
+     * Shared client for streaming. The OkHttp defaults (10s) are too tight on a moving mobile connection, and a
+     * keep-alive socket that died during a cell / Wi-Fi switch used to make the next range request hang. Idle
+     * connections are dropped whenever the network changes (see connectivityObserver.onNetworkChanged).
+     */
+    private val streamHttpClient: OkHttpClient by lazy {
+        OkHttpClient
+            .Builder()
+            .proxy(YouTube.proxy)
+            .proxyAuthenticator { _, response ->
+                YouTube.proxyAuth?.let { auth ->
+                    response.request
+                        .newBuilder()
+                        .header("Proxy-Authorization", auth)
+                        .build()
+                } ?: response.request
+            }.connectTimeout(15, java.util.concurrent.TimeUnit.SECONDS)
+            .readTimeout(20, java.util.concurrent.TimeUnit.SECONDS)
+            .retryOnConnectionFailure(true)
+            .connectionPool(okhttp3.ConnectionPool(4, 30, java.util.concurrent.TimeUnit.SECONDS))
+            .build()
+    }
+
     private fun createCacheDataSource(): CacheDataSource.Factory =
         CacheDataSource
             .Factory()
@@ -4182,19 +4208,7 @@ class MusicService :
                     .setUpstreamDataSourceFactory(
                         DefaultDataSource.Factory(
                             this,
-                            OkHttpDataSource.Factory(
-                                OkHttpClient
-                                    .Builder()
-                                    .proxy(YouTube.proxy)
-                                    .proxyAuthenticator { _, response ->
-                                        YouTube.proxyAuth?.let { auth ->
-                                            response.request
-                                                .newBuilder()
-                                                .header("Proxy-Authorization", auth)
-                                                .build()
-                                        } ?: response.request
-                                    }.build(),
-                            ),
+                            OkHttpDataSource.Factory(streamHttpClient),
                         ),
                     ),
             ).setCacheWriteDataSinkFactory(null)

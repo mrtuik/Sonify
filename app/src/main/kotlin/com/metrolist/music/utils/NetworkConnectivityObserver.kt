@@ -24,13 +24,19 @@ class NetworkConnectivityObserver(context: Context) {
     private val _networkStatus = MutableStateFlow(isCurrentlyConnected())
     val networkStatus = _networkStatus.asStateFlow()
 
+    /** Fired when a network appears or disappears (also for Wi-Fi <-> mobile switches that keep "connected" true). */
+    @Volatile
+    var onNetworkChanged: (() -> Unit)? = null
+
     private val networkCallback = object : ConnectivityManager.NetworkCallback() {
         override fun onAvailable(network: Network) {
             _networkStatus.value = isCurrentlyConnected()
+            onNetworkChanged?.invoke()
         }
 
         override fun onLost(network: Network) {
             _networkStatus.value = isCurrentlyConnected()
+            onNetworkChanged?.invoke()
         }
 
         override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) {
