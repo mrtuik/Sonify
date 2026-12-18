@@ -412,6 +412,16 @@ fun ScrollScreen(navController: NavController) {
                 }
             },
     ) {
+    // Warm the image cache for the next songs so their covers are there before the swipe.
+    LaunchedEffect(currentIndex, windows.size) {
+        val loader = coil3.SingletonImageLoader.get(context)
+        for (i in (currentIndex - 1)..(currentIndex + 5)) {
+            val url = windows.getOrNull(i)?.mediaItem?.metadata?.thumbnailUrl ?: continue
+            listOf(url.resize(96, 96), url.resize(800, 800)).forEach { u ->
+                loader.enqueue(coil3.request.ImageRequest.Builder(context).data(u).build())
+            }
+        }
+    }
     VerticalPager(
         state = pagerState,
         modifier = Modifier.fillMaxSize().background(Color.Black),
@@ -485,6 +495,13 @@ fun ScrollScreen(navController: NavController) {
                         }
                     }
                     if (!(isCurrent && showLyrics)) {
+                    // Tiny cover (already cached by the blurred background) shows at once; the sharp one fades over it.
+                    AsyncImage(
+                        model = bgArt,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(16.dp)),
+                    )
                     AsyncImage(
                         model = art,
                         contentDescription = meta?.title,
@@ -627,42 +644,9 @@ fun ScrollScreen(navController: NavController) {
                     }
                 }
 
-                // Interested / Not interested pills (feed learns from them) + credit line with the Instagram link.
+                // Credit line with the Instagram link.
                 if (isCurrent && meta != null) {
-                    var picked by remember(meta.id) { mutableStateOf(0) } // 0 none, 1 interested, 2 not interested
-                    Spacer(Modifier.height(2.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        InterestPill(
-                            label = "Interested",
-                            selected = picked == 1,
-                            selectedColor = SpotifyGreen,
-                            enabled = !isGuest,
-                        ) {
-                            picked = 1
-                            scope.launch {
-                                withContext(Dispatchers.IO) { taste.recordEvent(meta, SignalKind.LIKE) }
-                                playerConnection.service.refreshFeedTail()
-                            }
-                        }
-                        InterestPill(
-                            label = "Not interested",
-                            selected = picked == 2,
-                            selectedColor = Color.White,
-                            enabled = !isGuest,
-                        ) {
-                            picked = 2
-                            scope.launch {
-                                withContext(Dispatchers.IO) { taste.recordEvent(meta, SignalKind.DISLIKE) }
-                                playerConnection.service.refreshFeedTail()
-                            }
-                            playerConnection.player.seekToNextMediaItem()
-                        }
-                    }
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(12.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp),
                         horizontalArrangement = Arrangement.Center,
@@ -1053,36 +1037,6 @@ private fun openInstagram(context: android.content.Context) {
         runCatching { context.startActivity(viewIntent) }
     }
 }
-
-/** Small outlined pill; filled with [selectedColor] once chosen. */
-@Composable
-private fun InterestPill(
-    label: String,
-    selected: Boolean,
-    selectedColor: Color,
-    enabled: Boolean = true,
-    onClick: () -> Unit,
-) {
-    val shape = RoundedCornerShape(50)
-    Box(
-        modifier = Modifier
-            .clip(shape)
-            .background(if (selected) selectedColor else Color.White.copy(alpha = 0.08f))
-            .border(1.dp, if (selected) selectedColor else Color.White.copy(alpha = 0.45f), shape)
-            .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 16.dp, vertical = 7.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = label,
-            color = if (selected) Color.Black else Color.White,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1,
-        )
-    }
-}
-
 
 private fun formatMs(ms: Long): String {
     val total = (ms / 1000L).coerceAtLeast(0L)

@@ -19,7 +19,7 @@ const val CONTENT_TYPE_PLAYLIST = 5
 
 val NavigationBarHeight = 80.dp
 val SlimNavBarHeight = 64.dp
-val MiniPlayerHeight = 64.dp
+val MiniPlayerHeight = 56.dp
 val MinMiniPlayerHeight = 16.dp
 val MiniPlayerBottomSpacing = 6.dp // Space between MiniPlayer and bottom edge when no nav bar is shown
 val MiniPlayerNavGap = 0.dp // normal (non-floating) nav bar: mini player sits directly on top

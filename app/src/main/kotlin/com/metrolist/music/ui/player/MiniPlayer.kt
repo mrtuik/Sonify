@@ -327,7 +327,7 @@ private fun NewMiniPlayer(
                 .fillMaxWidth()
                 .height(MiniPlayerHeight)
                 .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Horizontal))
-                .padding(horizontal = 16.dp)
+                .padding(horizontal = 8.dp)
                 .let { baseModifier ->
                     if (swipeThumbnail) {
                         baseModifier.pointerInput(Unit) {
@@ -396,11 +396,10 @@ private fun NewMiniPlayer(
             modifier =
                 Modifier
                     .then(if (isTabletLandscape) Modifier.width(500.dp).align(Alignment.Center) else Modifier.fillMaxWidth())
-                    .height(64.dp)
+                    .height(MiniPlayerHeight)
                     .offset { IntOffset(offsetXAnimatable.value.roundToInt(), 0) }
-                    .clip(RoundedCornerShape(1.dp))
+                    .clip(RoundedCornerShape(8.dp))
                     .background(color = backgroundColor)
-                    .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(1.dp))
                     .clickable(
                         interactionSource = interactionSource,
                         indication = LocalIndication.current,
@@ -449,7 +448,7 @@ private fun NewMiniPlayer(
                 modifier =
                     Modifier
                         .align(Alignment.BottomStart)
-                        .padding(horizontal = 16.dp)
+                        .padding(horizontal = 10.dp)
                         .fillMaxWidth()
                         .height(2.dp)
                         .drawWithContent {
@@ -460,7 +459,7 @@ private fun NewMiniPlayer(
             )
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxSize().padding(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 8.dp),
+                modifier = Modifier.fillMaxSize().padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
             ) {
                 // Song thumbnail (left)
                 NewMiniPlayerThumbnail(mediaMetadata = mediaMetadata)
@@ -530,8 +529,8 @@ private fun NewMiniPlayerThumbnail(mediaMetadata: MediaMetadata?) {
         contentAlignment = Alignment.Center,
         modifier =
             Modifier
-                .size(46.dp)
-                .clip(RoundedCornerShape(10.dp)),
+                .size(40.dp)
+                .clip(RoundedCornerShape(4.dp)),
     ) {
         mediaMetadata?.let { metadata ->
             val thumbnailUrl =
