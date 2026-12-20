@@ -30,6 +30,9 @@ enum class SignalKind(val score: Double) {
     DOWNLOAD(3.0),
     PLAYLIST_ADD(2.5),
 
+    /** The user picked this song on purpose to play it (search, playlist, home) - not the auto Scroll feed. */
+    CHOICE(1.0),
+
     /** Weak signal from the YouTube Music account history (below 0.4, so it never counts as a "winner"). */
     IMPORT(0.3),
 }

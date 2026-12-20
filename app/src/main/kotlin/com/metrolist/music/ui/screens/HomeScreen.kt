@@ -1205,6 +1205,10 @@ fun HomeScreen(
                             viewModel.toggleChip(it)
                         },
                         containerColor = androidx.compose.ui.graphics.Color.White.copy(alpha = 0.08f),
+                        // Remixes are kept out of the feed: this is the one place to find and play them.
+                        leadingChip = "Remix" to {
+                            navController.navigate(com.metrolist.music.utils.SearchRoutes.resultRoute("remix songs"))
+                        },
                     )
                 }
 

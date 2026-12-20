@@ -62,6 +62,8 @@ fun <E> ChipsRow(
     onValueUpdate: (E) -> Unit,
     modifier: Modifier = Modifier,
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainerHighest,
+    /** Optional fixed chip in front of the others (label to action), e.g. the local "Remix" category. */
+    leadingChip: Pair<String, () -> Unit>? = null,
 ) {
     Row(
         modifier =
@@ -71,6 +73,18 @@ fun <E> ChipsRow(
             .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Horizontal)),
     ) {
         Spacer(Modifier.width(12.dp))
+
+        leadingChip?.let { (label, action) ->
+            FilterChip(
+                label = { Text(label) },
+                selected = false,
+                colors = FilterChipDefaults.filterChipColors(containerColor = containerColor),
+                onClick = action,
+                shape = RoundedCornerShape(16.dp),
+                border = null,
+            )
+            Spacer(Modifier.width(8.dp))
+        }
 
         chips.forEach { (value, label) ->
             FilterChip(

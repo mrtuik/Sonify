@@ -146,14 +146,16 @@ class FeedBuilder(private val engine: TasteEngine) {
             // around the same two songs (and their identical radios) forever.
             val recentWinners = runCatching { engine.winnerSongIds(6) }.getOrDefault(emptyList())
             // The song playing now leads the vibe; one recent winner rides along for personal taste.
-            val past = recentWinners.filter { it != fallbackSeedId }
-            val winners = if (fallbackSeedId != null) {
-                listOf(fallbackSeedId) + listOfNotNull(past.randomOrNull())
-            } else if (past.size <= 2) {
-                past
-            } else {
-                listOf(past.first(), past.drop(1).random())
+            // Lead = a song the user really embraced or picked on purpose. The song playing now leads only if it is
+            // one of those: an auto-picked song leading its own radio made every batch drift a bit further from
+            // the user's taste (radio of a radio of a radio...).
+            val lead = when {
+                fallbackSeedId != null && fallbackSeedId in recentWinners -> fallbackSeedId
+                recentWinners.isNotEmpty() -> recentWinners.first()
+                else -> fallbackSeedId
             }
+            val past = recentWinners.filter { it != lead }
+            val winners = if (lead != null) listOf(lead) + listOfNotNull(past.take(4).randomOrNull()) else past.take(2)
             val streak = runCatching { engine.skipStreak() }.getOrDefault(0)
             if (winners.isNotEmpty() && streak < SKIP_STREAK_PROBE) {
                 val narrow = runCatching { narrowBatch(size, strict, winners) }.getOrDefault(emptyList())
@@ -206,24 +208,17 @@ class FeedBuilder(private val engine: TasteEngine) {
         val leadFeat = engine.featuresOfId(lead)
         val leadArtist = leadFeat?.artists?.firstOrNull()
 
-        val radio1Job = async {
-            runCatching { YouTube.next(WatchEndpoint(videoId = lead, playlistId = "RDAMVM$lead")).getOrNull()?.items.orEmpty() }
-                .getOrDefault(emptyList<SongItem>())
-        }
-        val radio2Job = async {
-            if (second == null) emptyList<SongItem>() else {
-                runCatching { YouTube.next(WatchEndpoint(videoId = second, playlistId = "RDAMVM$second")).getOrNull()?.items.orEmpty() }
-                    .getOrDefault(emptyList<SongItem>())
-            }
-        }
-        val artistJob = async {
-            if (leadArtist == null) emptyList<SongItem>() else {
-                runCatching {
-                    YouTube.search(leadArtist, YouTube.SearchFilter.FILTER_SONG)
-                        .getOrNull()?.items.orEmpty().filterIsInstance<SongItem>().take(8)
-                }.getOrDefault(emptyList<SongItem>())
-            }
-        }
+        // No YouTube radio anywhere: its "similar" songs drifted away from the user's taste. Songs now come from
+        // the artists of the songs the user embraced (search), their favourite artists, the mood and the charts.
+        suspend fun artistSongs(name: String?, take: Int): List<SongItem> =
+            if (name == null) emptyList() else runCatching {
+                YouTube.search(name, YouTube.SearchFilter.FILTER_SONG)
+                    .getOrNull()?.items.orEmpty().filterIsInstance<SongItem>().take(take)
+            }.getOrDefault(emptyList())
+
+        val secondArtist = second?.let { engine.featuresOfId(it)?.artists?.firstOrNull() }?.takeIf { it != leadArtist }
+        val leadJob = async { artistSongs(leadArtist, 12) }
+        val secondJob = async { artistSongs(secondArtist, 8) }
         val trendJob = async { trending() }
 
         // Hall of fame: the user's best songs from earlier days (stored on the phone, so they survive restarts).
@@ -234,16 +229,17 @@ class FeedBuilder(private val engine: TasteEngine) {
             .filter { it != lead && it != second }
             .shuffled()
             .take(if (freshSession) 1 else 3)
-        val fameJobs = fame.map { id ->
-            async {
-                runCatching { YouTube.next(WatchEndpoint(videoId = id, playlistId = "RDAMVM$id")).getOrNull()?.items.orEmpty() }
-                    .getOrDefault(emptyList<SongItem>())
-            }
-        }
+        val fameArtists = fame.mapNotNull { engine.featuresOfId(it)?.artists?.firstOrNull() }
+            .distinct().filter { it != leadArtist && it != secondArtist }
+        val fameJobs = fameArtists.map { a -> async { artistSongs(a, 6) } }
+        val favJob = async { runCatching { favoriteArtistSongs() }.getOrDefault(emptyList<SongItem>()) }
+        val moodNow = MoodState.active()
+        val moodWideJob = async { if (moodNow == null) emptyList<SongItem>() else runCatching { moodSongs(moodNow) }.getOrDefault(emptyList<SongItem>()) }
 
         val seeds = setOfNotNull(lead, second) + fame
-        val radio1 = RadioFilter.filter(radio1Job.await(), blocked + seeds)
-        val radio2 = RadioFilter.filter(radio2Job.await(), blocked + seeds + radio1.map { it.id })
+        val radio1: List<SongItem> = emptyList()
+        val sameArtist = RadioFilter.filter(leadJob.await(), blocked + seeds)
+        val radio2 = RadioFilter.filter(secondJob.await(), blocked + seeds + sameArtist.map { it.id })
         val fameRaw = fameJobs.map { it.await() }
         val fameMerged = ArrayList<SongItem>()
         for (i in 0 until (fameRaw.maxOfOrNull { it.size } ?: 0)) {
@@ -251,33 +247,14 @@ class FeedBuilder(private val engine: TasteEngine) {
         }
         val fameRadio = RadioFilter.filter(
             fameMerged,
-            blocked + seeds + radio1.map { it.id } + radio2.map { it.id },
+            blocked + seeds + sameArtist.map { it.id } + radio2.map { it.id },
         )
-        val sameArtist = RadioFilter.filter(
-            artistJob.await(),
-            blocked + seeds + radio1.map { it.id } + radio2.map { it.id } + fameRadio.map { it.id },
-        )
-        val known = (radio1 + radio2 + fameRadio + sameArtist).map { it.id }.toSet()
+        val known = (radio2 + fameRadio + sameArtist).map { it.id }.toSet()
         val trend = RadioFilter.filter(trendJob.await(), blocked + seeds + known)
-
-        // Thin pool = the same few songs keep coming back. Widen it instead of looping: radios of a few
-        // songs from the pool itself (a second hop, so the feed drifts to new songs of the same vibe),
-        // other artists the user likes, and songs for the predicted mood.
-        var wide: List<SongItem> = emptyList()
-        if (radio1.size + radio2.size + fameRadio.size + sameArtist.size < 24) {
-            val hopSeeds = (radio1.take(8) + radio2.take(6) + sameArtist.take(3)).shuffled().take(3)
-            val hopJobs = hopSeeds.map { h ->
-                async {
-                    runCatching { YouTube.next(WatchEndpoint(videoId = h.id, playlistId = "RDAMVM${h.id}")).getOrNull()?.items.orEmpty() }
-                        .getOrDefault(emptyList<SongItem>())
-                }
-            }
-            val favJob = async { runCatching { favoriteArtistSongs() }.getOrDefault(emptyList<SongItem>()) }
-            val moodNow = MoodState.active()
-            val moodWideJob = async { if (moodNow == null) emptyList<SongItem>() else runCatching { moodSongs(moodNow) }.getOrDefault(emptyList<SongItem>()) }
-            val raw = hopJobs.flatMap { it.await() } + favJob.await() + moodWideJob.await()
-            wide = RadioFilter.filter(raw.distinctBy { it.id }, blocked + seeds + known + trend.map { it.id })
-        }
+        val wide = RadioFilter.filter(
+            (favJob.await() + moodWideJob.await()).distinctBy { it.id },
+            blocked + seeds + known + trend.map { it.id },
+        )
         if (radio1.isEmpty() && radio2.isEmpty() && fameRadio.isEmpty() && sameArtist.isEmpty() && wide.isEmpty()) return@coroutineScope emptyList()
 
         val scores = engine.scoreAll((radio1 + radio2 + fameRadio + sameArtist + trend + wide).map { featuresOf(it) })
@@ -304,6 +281,8 @@ class FeedBuilder(private val engine: TasteEngine) {
                 if (leadArtist != null && f.artists.contains(leadArtist)) s += 0.9
             }
             if (activeMood != null && f.mood == activeMood) s += 0.5
+            // Fan uploads (covers, rips) are usually worse than the official track: rank them lower.
+            if (item.musicVideoType?.contains("UGC") == true) s -= 0.8
             return Candidate(item, null, f) to s
         }
 
@@ -316,7 +295,8 @@ class FeedBuilder(private val engine: TasteEngine) {
         val nf = fameRadio.size.coerceAtLeast(1).toDouble()
         val fameBase = if (freshSession) 0.8 else 1.7
         fameRadio.forEachIndexed { i, it -> rate(it, fameBase * (1.0 - i / nf), matchLead = freshSession)?.let { r -> rated += r } }
-        sameArtist.forEach { rate(it, 1.0)?.let { r -> rated += r } }
+        val ns = sameArtist.size.coerceAtLeast(1).toDouble()
+        sameArtist.forEachIndexed { i, it -> rate(it, 1.6 * (1.0 - i / ns))?.let { r -> rated += r } }
         val nw = wide.size.coerceAtLeast(1).toDouble()
         wide.forEachIndexed { i, it -> rate(it, 0.9 * (1.0 - i / nw))?.let { r -> rated += r } }
 
@@ -362,21 +342,24 @@ class FeedBuilder(private val engine: TasteEngine) {
         // Brand-new user (no signals, no library, no search, nothing playing): there is nothing personal to seed
         // from yet, so start from what is popular in the user's region (the charts) and learn from there.
         // The first likes / skips / full plays then steer the very next batches (see refreshFeedTail).
-        val radioSeeds = if (seeds.isNotEmpty()) seeds else {
-            val chart = trending().map { it.id }.filter { it !in blocked }.shuffled().take(3)
-            // The charts page often comes back empty on a fresh install (no visitor data yet, region without
-            // charts...). Then seed from a plain "popular songs" search so the very first launch still plays.
-            if (chart.isNotEmpty()) chart else coldStartSeeds(blocked)
-        }
-        if (radioSeeds.isEmpty()) return@coroutineScope emptyList()
-        val radios = radioSeeds.map { seed ->
-            async { runCatching { YouTube.next(WatchEndpoint(videoId = seed, playlistId = "RDAMVM$seed")).getOrNull()?.items.orEmpty() }.getOrDefault(emptyList()) }
+        // No YouTube radio: songs come from the artists of the seed songs, the user's favourite artists, the
+        // charts and the mood. Brand-new user (nothing to seed from): popular songs of the region.
+        val seedArtists = seeds.mapNotNull { id -> runCatching { engine.featuresOfId(id)?.artists?.firstOrNull() }.getOrNull() }
+            .distinct().take(3)
+        val coldItems: List<SongItem> = if (seedArtists.isEmpty()) coldStartItems() else emptyList()
+        val seedArtistJobs = seedArtists.map { name ->
+            async {
+                runCatching {
+                    YouTube.search(name, YouTube.SearchFilter.FILTER_SONG)
+                        .getOrNull()?.items.orEmpty().filterIsInstance<SongItem>().take(8)
+                }.getOrDefault(emptyList<SongItem>())
+            }
         }
         val trendingJob = async { trending() }
         val artistJob = async { favoriteArtistSongs() }
         val mood = MoodState.active()
         val moodJob = async { if (mood == null) emptyList() else moodSongs(mood) }
-        val radioOnly = RadioFilter.filter(radios.awaitAll().flatten(), blocked + seeds)
+        val radioOnly = RadioFilter.filter(seedArtistJobs.awaitAll().flatten() + coldItems, blocked + seeds)
         // Extra recall channel (like Embeat's "same artist"): songs by the artists the user favours right now.
         val artistItems = RadioFilter.filter(artistJob.await(), blocked + seeds + radioOnly.map { it.id })
         val radio = radioOnly + artistItems
@@ -407,8 +390,8 @@ class FeedBuilder(private val engine: TasteEngine) {
         out
     }
 
-    /** Seeds for a brand-new user when the charts are unavailable: top results of a few "popular songs" searches. */
-    private suspend fun coldStartSeeds(blocked: Set<String>): List<String> = coroutineScope {
+    /** Popular songs for a brand-new user (charts are often empty on a fresh install): top results of a few searches. */
+    private suspend fun coldStartItems(): List<SongItem> = coroutineScope {
         val local = when (java.util.Locale.getDefault().language) {
             "bn" -> "bangla top hit songs"
             "hi" -> "bollywood top hit songs"
@@ -420,15 +403,15 @@ class FeedBuilder(private val engine: TasteEngine) {
                 withTimeoutOrNull(5000) {
                     runCatching {
                         YouTube.search(q, YouTube.SearchFilter.FILTER_SONG)
-                            .getOrNull()?.items.orEmpty().filterIsInstance<SongItem>().take(6).map { it.id }
+                            .getOrNull()?.items.orEmpty().filterIsInstance<SongItem>().take(8)
                     }.getOrDefault(emptyList())
                 } ?: emptyList()
             }
-        }.awaitAll().flatten().filter { it !in blocked }.distinct().shuffled().take(3)
+        }.awaitAll().flatten().distinctBy { it.id }.shuffled()
     }
 
     private suspend fun offlineBatch(size: Int, blocked: Set<String>): List<Candidate> {
-        val pool = engine.offlineCandidates().filter { it.id !in blocked }
+        val pool = engine.offlineCandidates().filter { it.id !in blocked && !RadioFilter.isRemix(it.title) }
         return mix(pool.map { Candidate(null, it, TasteEngine.featuresOf(it)) }, emptyList(), size)
     }
 

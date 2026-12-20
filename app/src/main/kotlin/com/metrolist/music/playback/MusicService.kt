@@ -1954,6 +1954,15 @@ class MusicService :
                 queueTitle = initialStatus.title
             }
             if (initialStatus.items.isEmpty()) return@launch
+            // A song the user picked on purpose (search, playlist, home) is a strong taste signal; the auto Scroll feed is not.
+            if (queue !is PersonalFeedQueue && !restoringQueue) {
+                val picked = initialStatus.items.getOrNull(initialStatus.mediaItemIndex)?.metadata
+                if (picked != null) {
+                    scope.launch(SilentHandler) {
+                        withContext(Dispatchers.IO) { TasteEngine.get(database).recordEvent(picked, SignalKind.CHOICE) }
+                    }
+                }
+            }
             // Track original queue size for shuffle playlist first feature
             originalQueueSize = initialStatus.items.size
             if (queue.preloadItem != null) {
@@ -4041,11 +4050,6 @@ class MusicService :
                 if (ids.isEmpty()) return@launch
 
                 withContext(Dispatchers.IO) {
-                    if (feedNow && canPreloadNow()) {
-                        // Resolve the stream URLs of the next songs in parallel first (that is the slow part of
-                        // starting a song), so a swipe finds the URL ready instead of resolving it from scratch.
-                        ids.map { id -> async { runCatching { songUrlCache[id] ?: resolveStreamForPreload(id) } } }.awaitAll()
-                    }
                     for (id in ids) {
                         if (!isActive) break
                         if (!canPreloadNow()) break

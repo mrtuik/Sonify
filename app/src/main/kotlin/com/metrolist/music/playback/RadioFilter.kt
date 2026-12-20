@@ -36,6 +36,21 @@ object RadioFilter {
         "ভজন", "ভক্তি", "আরতি", "শ্যামা সংগীত", "শ্যামাসংগীত", "মা দুর্গা", "কীর্তন", "মন্ত্র",
     )
 
+    /** Karaoke tracks, 8D / bass-boosted re-uploads, jukeboxes, trailers, interviews... are never worth a feed slot. */
+    private val JUNK = Regex(
+        "(?<![a-z0-9])(?:karaoke|8d audio|8d song|8d music|8d version|bass boosted|nightcore|jukebox|full album|" +
+            "tutorial|reaction|trailer|teaser|ringtone|whatsapp status|status video|making of|behind the scenes|interview)(?![a-z0-9])",
+    )
+
+    fun isJunk(title: String): Boolean = JUNK.containsMatchIn(title.lowercase())
+
+    /** Remixes live in their own category (Home > Remix); they never come up in the feed or in radio. */
+    private val REMIX = Regex(
+        "(?<![a-z0-9])(?:remix(?:ed)?|rmx|bootleg|mashup|(?:club|dance|extended|dub|vip|dj|party|festival) mix)(?![a-z0-9])",
+    )
+
+    fun isRemix(title: String): Boolean = REMIX.containsMatchIn(title.lowercase())
+
     /** Bhakti / bhajan / aarti / mantra / Mata-Maa devotional titles (Latin, Devanagari and Bengali script). */
     fun isDevotional(title: String, artists: List<String> = emptyList()): Boolean {
         val text = (title + " " + artists.joinToString(" ")).lowercase()
@@ -49,6 +64,8 @@ object RadioFilter {
         if (item.isEpisode) return false
         if (item.musicVideoType == TYPE_PODCAST_EPISODE) return false
         if (hideDevotional && isDevotional(item.title, item.artists.map { it.name })) return false
+        if (isJunk(item.title)) return false
+        if (isRemix(item.title)) return false
         val duration = item.duration
         if (duration != null && duration > maxDurationSec) return false
         return true
